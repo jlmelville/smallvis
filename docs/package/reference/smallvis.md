@@ -186,10 +186,14 @@ smallvis(
 
 - eta:
 
-  Learning rate value, a positive number. Or set to `"optsne"`, to use
-  the formula suggested by Belkina and co-workers (2018) in their
-  opt-SNE package (the size of the dataset divided by the
-  `exaggeration_factor`).
+  Learning rate for delta-bar-delta. A positive number gives a fixed
+  rate. `"optsne"` fixes it at the number of observations divided by
+  `exaggeration_factor`. `"openTSNE"` uses \\N/(4\alpha)\\, where \\N\\
+  is the number of observations and \\\alpha\\ is the current
+  exaggeration factor (1 outside exaggeration). The 4 accounts for the
+  factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with a
+  learning rate also accept `"openTSNE"` here or in `opt`. An explicit
+  `eta` in `opt` takes precedence.
 
 - min_gain:
 
@@ -948,11 +952,20 @@ averaged P matrix is available as `"pdeg"`.
 
 ## Alternative optimizers
 
-Instead of the delta-bar-deta optimizer used in t-SNE, other optimizers
+Instead of the delta-bar-delta optimizer used in t-SNE, other optimizers
 can be used, by passing a list to the `opt` parameter. The first item is
 the name of the optimizer. Subsequent items should be named values of
-the parameters specific to that optimizer. Optimizer and their
-parameters are as follows:
+the parameters specific to that optimizer.
+
+All built-in gradient-only optimizers accept `scale_grad` in this list.
+Its default, `FALSE`, uses the raw gradient. `TRUE` scales the gradient
+to unit root mean square (RMS). A positive number gives the target RMS,
+e.g., `scale_grad = 0.01` for Lambert et al.'s scaling. The RMS is taken
+over all points and embedding dimensions at each update. Scaling
+precedes gains, momentum and adaptive moments. A zero gradient stays
+zero. Gradient diagnostics and `g2tol` use the raw gradient.
+
+Optimizers and their parameters include:
 
 - `"adagrad"` Adagrad.
 
@@ -1024,6 +1037,19 @@ parameters are as follows:
 - `"steepd"` Steepest descent with fixed step size.
 
   - `eta` Step size.
+
+- `"nag"` Nesterov momentum evaluated at the current coordinates.
+
+  - `eta` Learning rate.
+
+  - `mu` Momentum coefficient.
+
+  - `first_step` The default, `"long"`, applies the momentum coefficient
+    from the start. For fixed momentum \\\mu\\, the first displacement
+    is \\1 + \mu\\ times the gradient step, matching the next gradient
+    evaluation in lookahead Nesterov with zero initial velocity.
+    `"short"` sets the momentum coefficient to zero on the first update,
+    giving an ordinary gradient step.
 
 - `"mom"` Classical momentum with fixed step size.
 
@@ -1311,6 +1337,15 @@ tsne_iris_idp <- smallvis(iris, epoch_callback = ecb, perplexity = list("idp", 3
 
 # Early Exaggeration
 tsne_early_ex <- smallvis(iris, exaggeration_factor = 4, stop_lying_iter = 100)
+
+# DBD with the openTSNE learning rate through both phases
+smallvis(iris, eta = "openTSNE", exaggeration_factor = 12,
+         stop_lying_iter = 250, mom_switch_iter = 250,
+         epoch_callback = FALSE)
+
+# Lambert's optimizer, with its original unexaggerated objective
+smallvis(iris, opt = list("nag", eta = 1, mu = 0.995, scale_grad = 0.01),
+         epoch_callback = FALSE)
 
 # Also late exaggeration to improve cluster separation
 tsne_late_ex <- smallvis(iris, exaggeration_factor = 4, stop_lying_iter = 100,

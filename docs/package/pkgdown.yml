@@ -12,6 +12,7 @@ articles:
   articles/dhssne: dhssne.html
   articles/ee: ee.html
   articles/ftsne: ftsne.html
+  articles/gradient-scaling: gradient-scaling.html
   articles/gsne: gsne.html
   articles/hssne: hssne.html
   articles/idp-class: idp-class.html
@@ -47,7 +48,7 @@ articles:
   articles/umap: umap.html
   articles/umaptsne: umaptsne.html
   articles/usage: usage.html
-last_built: 2026-11-28T04:27Z
+last_built: 2026-12-05T06:39Z
 urls:
   reference: https://jlmelville.github.io/smallvis/package/reference
   article: https://jlmelville.github.io/smallvis/package/articles

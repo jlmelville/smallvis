@@ -3,6 +3,9 @@
 > This article retains its original experiments and examples. For
 > current package usage, see the [usage
 > guide](https://jlmelville.github.io/smallvis/package/articles/usage.md).
+> For a matched comparison of DBD and Nesterov, see the [gradient
+> scaling
+> experiment](https://jlmelville.github.io/smallvis/package/articles/gradient-scaling.md).
 
 The
 [delta-bar-delta](https://dx.doi.org/10.1016/0893-6080%2888%2990003-2)

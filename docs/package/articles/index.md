@@ -101,14 +101,24 @@ Comparisons of optimizers, exaggeration, and optimization settings.
 
 - [t-SNE
   Optimization](https://jlmelville.github.io/smallvis/package/articles/opt.md):
+
 - [Spectral
   Directions](https://jlmelville.github.io/smallvis/package/articles/specd.md):
+
 - [Conjugate
   Gradient](https://jlmelville.github.io/smallvis/package/articles/cg.md):
+
 - [DBD versus SGD
   methods](https://jlmelville.github.io/smallvis/package/articles/sgd.md):
+
+- [Gradient scaling, momentum and early exaggeration in
+  t-SNE](https://jlmelville.github.io/smallvis/package/articles/gradient-scaling.md):
+
+  A comparison of the three choices in Lambert’s t-SNE optimizer.
+
 - [Late
   Exaggeration](https://jlmelville.github.io/smallvis/package/articles/lexagg.md):
+
 - [opt-SNE
   settings](https://jlmelville.github.io/smallvis/package/articles/optsne.md):
 

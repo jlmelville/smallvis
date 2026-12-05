@@ -228,10 +228,14 @@ converges at iteration 50, the switch iteration will occur at iteration
 
 
 <dt id="arg-eta">eta<a class="anchor" aria-label="anchor" href="#arg-eta"></a></dt>
-<dd><p>Learning rate value, a positive number. Or set to <code>"optsne"</code>,
-to use the formula suggested by Belkina and co-workers (2018) in their
-opt-SNE package (the size of the dataset divided by the
-<code>exaggeration_factor</code>).</p></dd>
+<dd><p>Learning rate for delta-bar-delta. A positive number gives a
+fixed rate. <code>"optsne"</code> fixes it at the number of observations divided
+by <code>exaggeration_factor</code>. <code>"openTSNE"</code> uses \(N/(4\alpha)\),
+where \(N\) is the number of observations and \(\alpha\) is the
+current exaggeration factor (1 outside exaggeration). The 4 accounts for
+the factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with
+a learning rate also accept <code>"openTSNE"</code> here or in <code>opt</code>.
+An explicit <code>eta</code> in <code>opt</code> takes precedence.</p></dd>
 
 
 <dt id="arg-min-gain">min_gain<a class="anchor" aria-label="anchor" href="#arg-min-gain"></a></dt>
@@ -895,11 +899,18 @@ Degree centrality of the averaged P matrix is available as <code>"pdeg"</code>.<
 
 
 
-<p>Instead of the delta-bar-deta optimizer used in t-SNE, other optimizers can
+<p>Instead of the delta-bar-delta optimizer used in t-SNE, other optimizers can
 be used, by passing a list to the <code>opt</code> parameter. The first item
 is the name of the optimizer. Subsequent items should be named values of
-the parameters specific to that optimizer. Optimizer and their parameters
-are as follows:</p>
+the parameters specific to that optimizer.</p>
+<p>All built-in gradient-only optimizers accept <code>scale_grad</code> in this
+list. Its default, <code>FALSE</code>, uses the raw gradient. <code>TRUE</code> scales
+the gradient to unit root mean square (RMS). A positive number gives the
+target RMS, e.g., <code>scale_grad = 0.01</code> for Lambert et al.'s scaling.
+The RMS is taken over all points and embedding dimensions at each update.
+Scaling precedes gains, momentum and adaptive moments. A zero gradient
+stays zero. Gradient diagnostics and <code>g2tol</code> use the raw gradient.</p>
+<p>Optimizers and their parameters include:</p>
 <ul><li><p><code>"adagrad"</code> Adagrad.</p><ul><li><p><code>eta</code> Initial learning rate.</p></li>
 <li><p><code>eps</code> Epsilon.</p></li>
 </ul></li>
@@ -936,6 +947,15 @@ are as follows:</p>
 <li><p><code>eps</code> Epsilon.</p></li>
 </ul></li>
 <li><p><code>"steepd"</code> Steepest descent with fixed step size.</p><ul><li><p><code>eta</code> Step size.</p></li>
+</ul></li>
+<li><p><code>"nag"</code> Nesterov momentum evaluated at the current coordinates.</p><ul><li><p><code>eta</code> Learning rate.</p></li>
+<li><p><code>mu</code> Momentum coefficient.</p></li>
+<li><p><code>first_step</code> The default, <code>"long"</code>, applies the
+      momentum coefficient from the start. For fixed momentum \(\mu\),
+      the first displacement is \(1 + \mu\) times the gradient step,
+      matching the next gradient evaluation in lookahead Nesterov with
+      zero initial velocity. <code>"short"</code> sets the momentum coefficient
+      to zero on the first update, giving an ordinary gradient step.</p></li>
 </ul></li>
 <li><p><code>"mom"</code> Classical momentum with fixed step size.</p><ul><li><p><code>eta</code> Step size.</p></li>
 <li><p><code>mu</code> Momentum.</p></li>
@@ -1198,6 +1218,15 @@ Using global t-SNE to preserve inter-cluster data structure.
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Early Exaggeration</span></span></span>
 <span class="r-in"><span><span class="va">tsne_early_ex</span> <span class="op">&lt;-</span> <span class="fu">smallvis</span><span class="op">(</span><span class="va">iris</span>, exaggeration_factor <span class="op">=</span> <span class="fl">4</span>, stop_lying_iter <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># DBD with the openTSNE learning rate through both phases</span></span></span>
+<span class="r-in"><span><span class="fu">smallvis</span><span class="op">(</span><span class="va">iris</span>, eta <span class="op">=</span> <span class="st">"openTSNE"</span>, exaggeration_factor <span class="op">=</span> <span class="fl">12</span>,</span></span>
+<span class="r-in"><span>         stop_lying_iter <span class="op">=</span> <span class="fl">250</span>, mom_switch_iter <span class="op">=</span> <span class="fl">250</span>,</span></span>
+<span class="r-in"><span>         epoch_callback <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Lambert's optimizer, with its original unexaggerated objective</span></span></span>
+<span class="r-in"><span><span class="fu">smallvis</span><span class="op">(</span><span class="va">iris</span>, opt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"nag"</span>, eta <span class="op">=</span> <span class="fl">1</span>, mu <span class="op">=</span> <span class="fl">0.995</span>, scale_grad <span class="op">=</span> <span class="fl">0.01</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>         epoch_callback <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Also late exaggeration to improve cluster separation</span></span></span>
 <span class="r-in"><span><span class="va">tsne_late_ex</span> <span class="op">&lt;-</span> <span class="fu">smallvis</span><span class="op">(</span><span class="va">iris</span>, exaggeration_factor <span class="op">=</span> <span class="fl">4</span>, stop_lying_iter <span class="op">=</span> <span class="fl">100</span>,</span></span>
