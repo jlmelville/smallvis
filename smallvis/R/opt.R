@@ -6,6 +6,24 @@
 opt_create <- function(optlist, verbose = FALSE) {
   name <- optlist[[1]]
   optlist[[1]] <- NULL
+  scale_grad <- optlist$scale_grad
+  optlist$scale_grad <- NULL
+  if (isTRUE(scale_grad)) {
+    scale_grad <- 1
+  }
+  if (identical(scale_grad, FALSE)) {
+    scale_grad <- NULL
+  }
+  if (
+    !is.null(scale_grad) &&
+      !(is.numeric(scale_grad) &&
+        length(scale_grad) == 1L &&
+        is.finite(scale_grad) &&
+        scale_grad > 0)
+  ) {
+    stop("scale_grad must be FALSE, TRUE, or a finite positive RMS target")
+  }
+  phase_rate <- identical(optlist$eta, "openTSNE")
 
   if (
     tolower(name) %in%
@@ -25,11 +43,21 @@ opt_create <- function(optlist, verbose = FALSE) {
         "gmom"
       )
   ) {
+    if (phase_rate && name == "adadelta") {
+      stop("Adadelta has no eta parameter for the openTSNE learning rate")
+    }
     optlist$verbose <- verbose
     opt <- do.call(get(name), optlist)
+    opt$scale_grad <- scale_grad
     opt$smallvis_step <- opt_step_internal
     opt$smallvis_uses_function <- FALSE
   } else {
+    if (!is.null(scale_grad) || phase_rate) {
+      stop(
+        "scale_grad and the openTSNE learning rate require a built-in ",
+        "gradient-only optimizer"
+      )
+    }
     if (tolower(name) == "specd") {
       optlist$method <- "PHESS"
     } else {
@@ -77,7 +105,12 @@ opt_step_internal <- function(opt, cost_fn, Y, iter) {
 
   cost_fn <- cost_grad(cost_fn, Y)
 
-  opt <- opt$upd(opt, cost_fn, Y, iter, cost_fn$G)
+  G <- cost_fn$G
+  if (!is.null(opt$scale_grad)) {
+    rms <- sqrt(mean(G * G))
+    if (rms > 0) G <- (opt$scale_grad / rms) * G
+  }
+  opt <- opt$upd(opt, cost_fn, Y, iter, G)
   cost_fn <- cost_clear(cost_fn)
   if (nnat(opt$transposed)) {
     Y <- Y + t(opt$uY)
@@ -322,7 +355,6 @@ ndbd <- function(
   mom_switch_iter = 250,
   min_gain = 0.01,
   beta = 1,
-  scale_grad = FALSE,
   verbose = FALSE
 ) {
   list(
@@ -340,13 +372,6 @@ ndbd <- function(
       gains <- opt$gains
       uY <- opt$uY
       min_gain <- opt$min_gain
-
-      if (scale_grad) {
-        gradient_norm <- norm2(G)
-        if (gradient_norm != 0) {
-          G <- G / gradient_norm
-        }
-      }
 
       # compare signs of G with -update (== previous G, if we ignore momentum)
       # abs converts TRUE/FALSE to 1/0
@@ -398,6 +423,7 @@ adam <- function(
   verbose = FALSE
 ) {
   list(
+    eta = eta,
     beta1t = beta1,
     beta2t = beta2,
     eps = eps,
@@ -424,7 +450,7 @@ adam <- function(
 
       gains <- m * bc / (sqrt(v) + opt$eps)
 
-      opt$uY <- -eta * gains
+      opt$uY <- -opt$eta * gains
       opt$m <- m
       opt$v <- v
       opt$beta1t <- beta1t * beta1
@@ -445,6 +471,7 @@ amsgrad <- function(
   verbose = FALSE
 ) {
   list(
+    eta = eta,
     beta1t = beta1,
     beta2t = beta2,
     eps = eps,
@@ -472,7 +499,7 @@ amsgrad <- function(
 
       gains <- m * bc / (sqrt(v_hat) + opt$eps)
 
-      opt$uY <- -eta * gains
+      opt$uY <- -opt$eta * gains
       opt$m <- m
       opt$v <- v
       opt$v_hat <- v_hat
@@ -582,8 +609,9 @@ nadam <- function(
 
 steepd <- function(eta = 1, verbose = FALSE) {
   list(
+    eta = eta,
     upd = function(opt, cost_fn, Y, iter, G) {
-      opt$uY <- -eta * G
+      opt$uY <- -opt$eta * G
       opt
     }
   )
@@ -594,8 +622,9 @@ steepd <- function(eta = 1, verbose = FALSE) {
 # Classical momentum
 mom <- function(eta = 1, mu = 0.9, verbose = FALSE) {
   list(
+    eta = eta,
     upd = function(opt, cost_fn, Y, iter, G) {
-      opt$uY <- -eta * G + opt$mu * opt$uY
+      opt$uY <- -opt$eta * G + opt$mu * opt$uY
       opt
     },
     mu = mu,
@@ -605,30 +634,30 @@ mom <- function(eta = 1, mu = 0.9, verbose = FALSE) {
 
 # Nesterov-style momentum
 # if mu is set to a non numeric value, uses the Nesterov schedule
-nag <- function(eta = 1, mu = 0.9, verbose = FALSE) {
+nag <- function(
+  eta = 1,
+  mu = 0.9,
+  verbose = FALSE,
+  first_step = c("long", "short")
+) {
+  first_step <- match.arg(first_step)
   list(
+    eta = eta,
+    mu = mu,
+    gap = 0,
     upd = function(opt, cost_fn, Y, iter, G) {
-      if (!is.numeric(mu)) {
-        mu_t <- 1 - 3 / (5 + iter)
-      } else {
-        mu_t <- mu
+      mu_t <- if (is.numeric(mu)) mu else 1 - 3 / (5 + iter)
+      if (iter == 1 && first_step == "short") {
+        mu_t <- 0
       }
 
-      gd <- eta * G
-      old_uY <- opt$uY
-      old_gd <- opt$old_gd
-      if (is.null(opt$old_gd)) {
-        uY <- -gd
-      } else {
-        uY <- mu_t * (old_uY + old_gd) - (1 + mu_t) * gd
-      }
-
-      opt$old_gd <- gd
-      opt$uY <- uY
-
+      step <- -opt$eta * G
+      # Offset from the position after the gradient step to the evaluation
+      # point for the next gradient.
+      opt$gap <- mu_t * (opt$gap + step)
+      opt$uY <- step + opt$gap
       opt
-    },
-    mu = mu
+    }
   )
 }
 
@@ -636,8 +665,9 @@ nag <- function(eta = 1, mu = 0.9, verbose = FALSE) {
 # if mu is set to a non numeric value, uses the Nesterov schedule
 gmom <- function(eta = 1, mu = 0.9, beta = 0.5, verbose = FALSE) {
   list(
+    eta = eta,
     upd = function(opt, cost_fn, Y, iter, G) {
-      gd <- eta * G
+      gd <- opt$eta * G
       old_uY <- opt$uY
       old_gd <- opt$old_gd
 

@@ -24,16 +24,142 @@ test_that("AdaMax retains an elementwise recurrence and safeguards zero gradient
   }
 })
 
-test_that("scaled NDBD handles zero gradients with and without momentum", {
-  zero <- matrix(0, 2, 2)
-  opt <- opt_init(ndbd(scale_grad = TRUE, beta = 0, momentum = 0.5), 2, 2)
-  opt <- opt$upd(opt, NULL, zero, 1, zero)
-  expect_equal(opt$uY, zero)
-  opt <- opt$upd(opt, NULL, zero, 2, matrix(1:4, 2, 2))
-  previous <- opt$uY
-  expect_gt(max(abs(previous)), 0)
-  opt <- opt$upd(opt, NULL, zero, 3, zero)
-  expect_equal(opt$uY, 0.5 * previous)
+test_that("gradient RMS is set before optimizer updates and diagnostics stay raw", {
+  Y <- matrix(0, 2, 2)
+  G <- matrix(c(-1, 0, 2, 4), 2)
+  cost <- list(gr = function(cost, Y) {
+    cost$G <- G
+    cost
+  })
+  for (target in list(FALSE, TRUE, 0.01)) {
+    expected <- if (identical(target, FALSE)) {
+      G
+    } else {
+      target * G / sqrt(mean(G^2))
+    }
+    step <- opt_step(
+      opt_create(list("dbd", eta = 1, scale_grad = target)),
+      cost,
+      Y,
+      1
+    )
+    expect_equal(step$Y, -step$opt$gains * expected)
+    expect_identical(step$G, G)
+
+    for (name in c("adam", "nadam")) {
+      opt <- opt_create(list(
+        name,
+        scale_grad = target,
+        beta1 = 0.8,
+        beta2 = 0.9
+      ))
+      step <- opt_step(opt, cost, Y, 1)
+      expect_equal(step$opt$m, 0.2 * expected)
+      expect_equal(step$opt$v, 0.1 * expected^2)
+    }
+  }
+
+  zero <- Y
+  opt <- opt_create(list("ndbd", scale_grad = TRUE, beta = 0, momentum = 0.5))
+  G <- zero
+  step <- opt_step(opt, cost, Y, 1)
+  expect_equal(step$Y, zero)
+  G <- matrix(1:4, 2)
+  step <- opt_step(step$opt, cost, step$Y, 2)
+  prev <- step$opt$uY
+  G <- zero
+  step <- opt_step(step$opt, cost, step$Y, 3)
+  expect_equal(step$opt$uY, 0.5 * prev)
+  expect_gt(max(abs(prev)), 0)
+
+  for (invalid in list(0, -1, NA, Inf, c(1, 2), "0.01")) {
+    expect_error(opt_create(list("adam", scale_grad = invalid)), "scale_grad")
+  }
+  expect_error(opt_create(list("l-bfgs", scale_grad = TRUE)), "gradient-only")
+  expect_error(opt_create(list("adadelta", eta = "openTSNE")), "no eta")
+})
+
+test_that("openTSNE follows the active exaggeration while preserving momentum", {
+  X <- cbind(sin(1:8), cos(1:8))
+  Y <- matrix(sin(1:16), 8)
+  get_fit <- function(opt, eta = 500, early = 4, late = 2) {
+    smallvis(
+      X,
+      Y_init = Y,
+      perplexity = 4,
+      scale = FALSE,
+      max_iter = 5,
+      exaggeration_factor = early,
+      stop_lying_iter = 2,
+      late_exaggeration_factor = late,
+      start_late_lying_iter = 3,
+      opt = opt,
+      eta = eta,
+      ret_extra = "P",
+      min_cost = -Inf,
+      tol = 0,
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  fit <- get_fit(list("mom", mu = 0.6), eta = "openTSNE")
+  expect_equal(get_fit(list("mom", mu = 0.6, eta = "openTSNE"))$Y, fit$Y)
+
+  current <- Y
+  velocity <- 0
+  for (alpha in c(4, 4, 1, 2, 2)) {
+    W <- 1 / (1 + unname(as.matrix(stats::dist(current)))^2)
+    diag(W) <- 0
+    force <- 4 * W * (alpha * fit$P - W / sum(W))
+    G <- current * rowSums(force) - force %*% current
+    velocity <- 0.6 * velocity - nrow(X) / (4 * alpha) * G
+    current <- current + velocity
+    current <- sweep(current, 2, colMeans(current))
+  }
+  expect_equal(fit$Y, current, tolerance = 1e-12)
+  expect_equal(
+    get_fit("dbd", "openTSNE", early = 1, late = 1)$Y,
+    get_fit("dbd", nrow(X) / 4, early = 1, late = 1)$Y
+  )
+  expect_equal(get_fit("dbd", "optsne")$Y, get_fit("dbd", nrow(X) / 4)$Y)
+  expect_equal(
+    get_fit(list("mom", eta = 0.2), eta = "openTSNE")$Y,
+    get_fit(list("mom", eta = 0.2))$Y
+  )
+})
+
+test_that("current-gradient NAG matches lookahead at each gradient evaluation", {
+  Y <- matrix(c(1, -2, 0.3, 0.6), 2)
+  gradient <- function(Y) Y^3 + Y
+  cost <- list(gr = function(cost, Y) {
+    cost$G <- gradient(Y)
+    cost
+  })
+  mu <- 0.995
+  default <- opt_step(opt_create(list("nag", mu = mu)), cost, Y, 1)
+  expect_equal(default$Y, Y - (1 + mu) * gradient(Y))
+  for (first in c("long", "short")) {
+    opt <- opt_create(list(
+      "nag",
+      first_step = first,
+      mu = mu,
+      scale_grad = 0.01
+    ))
+    current <- position <- Y
+    velocity <- 0
+    for (i in 1:5) {
+      lookahead <- position +
+        if (first == "short" && i == 2) 0 else mu * velocity
+      expect_equal(current, lookahead, tolerance = 1e-13)
+      G <- gradient(lookahead)
+      # A short start skips the extrapolation following the first gradient.
+      velocity <- lookahead - position - 0.01 * G / sqrt(mean(G^2))
+      position <- position + velocity
+      step <- opt_step(opt, cost, current, i)
+      opt <- step$opt
+      current <- step$Y
+    }
+  }
 })
 
 test_that("line searches reject unmatched forces before input calibration", {
