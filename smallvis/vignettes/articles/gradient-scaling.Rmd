@@ -389,9 +389,9 @@ coordinates in place of the current coordinates changes KL by less than 0.00011,
 Hats partially off to Lambert and co-workers. It does seem they are onto something with RMS scaling
 and the Nesterov momentum optimizer and it holds up with larger datasets. That said, I wouldn't be
 turning off early exaggeration, because it's always better to have it when combined with Nesterov
-and RMS scaling. In fact Nesterov + RMS scaling + early exaggeration is the best performing
-combination in all datasets. From this evaluation, it would be hard to argue against it being the
-default choice for t-SNE.
+and RMS scaling. In fact Nesterov + RMS scaling + early exaggeration gives the lowest KL divergence
+for all six datasets. From this evaluation, it would be hard to argue against it being the default
+choice for t-SNE.
 
 And we have to talk about those MNIST maps. **You have to look at the maps** when you are evaluating
 t-SNE results. The rest of the datasets look ok without it, but MNIST provides very solid evidence
@@ -428,4 +428,8 @@ the two optimizers:
 Timings here are averages of two runs per optimizer using six threads, and you can see that the 
 Nesterov plot is much faster to compute but with a quality much closer to the DBD plot than the
 Nesterov examples for 1000 iterations shown in the Results section. But even at 500 iterations, the
-KL divergence is lower for Nesterov than DBD at this point in the optimization.
+KL divergence is lower for Nesterov than DBD at this point in the optimization. For further speed
+improvements, you can also spend less time in the early exaggeration phase. My tests suggest that
+you can set `stop_lying_iter = 100` and stop after 400 iterations: on all six datasets, Nesterov + 
+RMS with `exaggeration_factor = 12`, `stop_lying_iter = 100` and `max_iter = 400` reached a lower KL
+divergence than any of the DBD runs at 1,000 iterations.
