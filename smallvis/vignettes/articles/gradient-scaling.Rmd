@@ -429,7 +429,6 @@ Timings here are averages of two runs per optimizer using six threads, and you c
 Nesterov plot is much faster to compute but with a quality much closer to the DBD plot than the
 Nesterov examples for 1000 iterations shown in the Results section. But even at 500 iterations, the
 KL divergence is lower for Nesterov than DBD at this point in the optimization. For further speed
-improvements, you can also spend less time in the early exaggeration phase. My tests suggest that
-you can set `stop_lying_iter = 100` and stop after 400 iterations: on all six datasets, Nesterov + 
-RMS with `exaggeration_factor = 12`, `stop_lying_iter = 100` and `max_iter = 400` reached a lower KL
-divergence than any of the DBD runs at 1,000 iterations.
+improvements, you can also spend less time in the early exaggeration phase. On all six datasets, 
+Nesterov + RMS with `exaggeration_factor = 12`, `stop_lying_iter = 100` and `max_iter = 400`
+reached a lower KL divergence than any of the DBD runs at 1,000 iterations.
