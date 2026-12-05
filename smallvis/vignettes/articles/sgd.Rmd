@@ -5,7 +5,8 @@ date: "December 16, 2017"
 
 
 > This article retains its original experiments and examples. For current package usage, see the
-> [usage guide](usage.html).
+> [usage guide](usage.html). For a matched comparison of DBD and Nesterov, see the
+> [gradient scaling experiment](gradient-scaling.html).
 
 The [delta-bar-delta](https://dx.doi.org/10.1016/0893-6080%2888%2990003-2) method
 used for optimizing t-SNE is an adaptive learning rate technique that
