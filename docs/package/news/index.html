@@ -35,11 +35,11 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.2.9001" id="smallvis-0029001">smallvis 0.0.2.9001<a class="anchor" aria-label="anchor" href="#smallvis-0029001"></a></h2>
-<ul><li>
-<code>eta = "openTSNE"</code> sets the t-SNE learning rate to <code>N / (4 * exaggeration)</code> and updates it when exaggeration changes.</li>
-<li>All built-in gradient-only optimizers accept <code>scale_grad</code>. Use a positive number for the target root mean square of the gradient, or <code>TRUE</code> for unit RMS. For <code>ndbd</code>, <code>TRUE</code> previously meant unit Euclidean norm. To recover that behavior, use <code>scale_grad = 1 / sqrt(N * k)</code> with <code>N</code> observations and <code>k</code> embedding dimensions.</li>
-<li>
-<code>nag</code> now uses its momentum coefficient from the first update. For fixed positive momentum this gives the long first step at the gradient evaluation point, as in Lambert et al.’s optimizer. Use <code>opt = list("nag", first_step = "short")</code> for the previous ordinary gradient step.</li>
+<ul><li><p>Built-in optimizers with a learning rate accept a function of the update number for <code>eta</code>. Nesterov (<code>"nag"</code>) also accepts a function for <code>mu</code>. Updates are numbered from 1.</p></li>
+<li><p>When you supply <code>opt</code>, put all optimizer settings in that list. The top-level learning rate, gains and momentum settings apply only when <code>opt</code> is omitted.</p></li>
+<li><p><code>eta = "openTSNE"</code> sets the t-SNE learning rate to <code>N / (4 * exaggeration)</code> and updates it when exaggeration changes.</p></li>
+<li><p>All built-in gradient-only optimizers accept <code>scale_grad</code>. Use a positive number for the target root mean square of the gradient, or <code>TRUE</code> for unit RMS. For <code>ndbd</code>, <code>TRUE</code> previously meant unit Euclidean norm. To recover that behavior, use <code>scale_grad = 1 / sqrt(N * k)</code> with <code>N</code> observations and <code>k</code> embedding dimensions.</p></li>
+<li><p><code>nag</code> now uses its momentum coefficient from the first update. For fixed positive momentum this gives the long first step at the gradient evaluation point, as in Lambert et al.’s optimizer. Use <code>opt = list("nag", first_step = "short")</code> for the previous ordinary gradient step.</p></li>
 </ul></div>
   </main></div>
 

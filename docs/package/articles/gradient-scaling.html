@@ -128,9 +128,8 @@ is used in smallvis versus openTSNE.</li>
 <li>For RMS scaling, the learning rate is <span class="math inline">\eta
 = 1</span>, as used in the Lambert paper. Whether it would be useful to
 integrate an exaggeration-aware learning rate given that we explicitly
-rescale the gradient is a separate question. I don’t want to have the
-scope of this investigation sprawl into incomprehensibility, so I don’t
-interrogate that here.</li>
+rescale the gradient is a separate question, which we’ll look at
+later.</li>
 <li>Early exaggeration factor (<span class="math inline">\alpha</span>)
 <code>12</code>
 </li>
@@ -320,8 +319,7 @@ used my package <a href="https://jlmelville.github.io/quadra/" class="external-l
 <span>  ret_extra <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  exaggeration_factor <span class="op">=</span> <span class="fl">12</span>,</span>
 <span>  stop_lying_iter <span class="op">=</span> <span class="fl">250</span>,</span>
-<span>  mom_switch_iter <span class="op">=</span> <span class="fl">250</span>,</span>
-<span>  opt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"dbd"</span>, eta <span class="op">=</span> <span class="fl">1</span>, scale_grad <span class="op">=</span> <span class="fl">0.01</span><span class="op">)</span></span>
+<span>  opt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"dbd"</span>, eta <span class="op">=</span> <span class="fl">1</span>, mom_switch_iter <span class="op">=</span> <span class="fl">250</span>, scale_grad <span class="op">=</span> <span class="fl">0.01</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">dbd_rms</span><span class="op">$</span><span class="va">costs</span><span class="op">)</span></span>
 <span></span>
@@ -567,6 +565,14 @@ lower KL values for both Nesterov and DBD.</p>
 <h3 id="fashion-mnist">Fashion-MNIST<a class="anchor" aria-label="anchor" href="#fashion-mnist"></a>
 </h3>
 <p><a href="figures/gradient-scaling/fashion.png"><img src="figures/gradient-scaling/fashion.png" alt="Eight maps colored by clothing class."></a></p>
+<p>Fashion-MNIST has some clear clusters, but a lot of overlap. For the
+DBD results, you can see that the yellow/brown clusters (sandals and
+sneakers) on the right and also the blue/yellow clusters (bags and
+sandals) get more cohesive when early exaggeration is turned on. But for
+the Nesterov results, all the maps lack the cohesive clusters that the
+DBD + early exaggeration produces. For the Nesterov result without RMS
+scaling, early exaggeration even breaks up the trouser cluster (orange
+at the top).</p>
 <table class="table">
 <thead><tr class="header">
 <th align="left">Optimizer</th>
@@ -643,20 +649,24 @@ lower KL values for both Nesterov and DBD.</p>
 </tr>
 </tbody>
 </table>
-<p>Same story here. Nesterov is better than DBD, RMS helps Nesterov but
-not DBD, and early exaggeration always helps.</p>
+<p>But the numbers in this table don’t really alert you to the situation
+with the maps. It’s more of the same story we saw with the previous
+datasets: In terms of KL divergence, Nesterov is better than DBD, RMS
+helps Nesterov but not DBD, and early exaggeration always helps.</p>
+<p>There’s a lesson here: you have to look at the maps when you are
+evaluating t-SNE results. A lower KL divergence doesn’t always mean a
+better embedding. And I am not sure the neighbor preservation or the AUC
+values are doing a good job of alerting you to the situation either.</p>
 </div>
 <div class="section level3">
 <h3 id="mnist">MNIST<a class="anchor" aria-label="anchor" href="#mnist"></a>
 </h3>
 <p><a href="figures/gradient-scaling/mnist.png"><img src="figures/gradient-scaling/mnist.png" alt="Eight MNIST maps colored by handwritten digit."></a></p>
-<p>Surely the most t-SNE-d dataset of all time. Let’s just take a look
-at the maps and make sure there is nothing up with them… ugh. Look at
-all the non-exaggerated maps. Several digit classes are all broken up.
-This is the poster child for why you use early exaggeration. Nesterov
-with RMS scaling is certainly not enough to fix this. If you showed me
-any of those I’d say to you “yeah, you might want to try early
-exaggeration”.</p>
+<p>Surely the most t-SNE’d dataset of all time. So any visual
+distortions should be obvious. And we have a similar problem here as
+with Fashion-MNIST. For the non-exaggerated maps, several digit classes
+are all broken up. This is the poster child for why you use early
+exaggeration.</p>
 <table class="table">
 <thead><tr class="header">
 <th align="left">Optimizer</th>
@@ -733,10 +743,10 @@ exaggeration”.</p>
 </tr>
 </tbody>
 </table>
-<p>But I don’t know if you could tell there was a problem from looking
-at these numbers. The broad trends are the same as with Fashion-MNIST.
-There is a lesson here. Note also that the AUC unerringly picks the maps
-without early exaggeration in all pairwise comparisons here.</p>
+<p>Once again, the numbers in the tables don’t tell you there is a
+problem with the visualization. The broad trends are the same as with
+Fashion-MNIST. Note also that the AUC unerringly picks the maps without
+early exaggeration in all pairwise comparisons here.</p>
 </div>
 <div class="section level3">
 <h3 id="mammoth">Mammoth<a class="anchor" aria-label="anchor" href="#mammoth"></a>
@@ -925,22 +935,18 @@ a man of my word.</p>
 </h2>
 <p>Hats partially off to Lambert and co-workers. It does seem they are
 onto something with RMS scaling and the Nesterov momentum optimizer and
-it holds up with larger datasets. That said, I wouldn’t be turning off
-early exaggeration, because it’s always better to have it when combined
-with Nesterov and RMS scaling. In fact Nesterov + RMS scaling + early
-exaggeration gives the lowest KL divergence for all six datasets. From
-this evaluation, it would be hard to argue against it being the default
-choice for t-SNE.</p>
-<p>And we have to talk about those MNIST maps. <strong>You have to look
-at the maps</strong> when you are evaluating t-SNE results. The rest of
-the datasets look ok without it, but MNIST provides very solid evidence
-that early exaggeration is not something you can skip. It’s unfortunate
-the Lambert paper didn’t provide any visualizations of the maps, because
-maybe there is some other setting I missed that would have made a
-difference. But I don’t think there is. I think we’re stuck with early
-exaggeration even with Nesterov and RMS scaling. This is a bit of a
-problem because “without early exaggeration” isn’t just in the abstract,
-it’s in the title of the paper.</p>
+it holds up with larger datasets, but visually it’s clear that you have
+to use early exaggeration. And the quantitative results support this:
+Nesterov + RMS scaling + early exaggeration gives the lowest KL
+divergence for all six datasets. From this evaluation, if it wasn’t for
+the Fashion-MNIST results, it would be hard to argue against it being
+the default choice for t-SNE.</p>
+<p>It’s unfortunate the Lambert paper didn’t provide any visualizations
+of the maps, because maybe there is some other setting I missed that
+would have made a difference. But I don’t think there is. I think we’re
+stuck with early exaggeration even with Nesterov and RMS scaling. This
+is a bit of a problem because “without early exaggeration” isn’t just in
+the abstract, it’s in the title of the paper.</p>
 <p>In the same vein, I would caution against the AUC and neighbor
 preservation values as a proxy for the quality of the embedding. Only
 once is the best AUC associated with the lowest KL, and the best 30-NN
@@ -952,29 +958,708 @@ conclude from the visualized maps that there is much difference in terms
 of the conclusions you would draw from those embeddings.</p>
 <p>Meanwhile for DBD, it doesn’t seem like RMS scaling helps much or at
 least not with the empirical 0.01 scaling factor.</p>
-<p>Visually, and looking at neighbor preservation, it doesn’t seem like
-you lose anything by using RMS scaling and Nesterov momentum, you don’t
-get a worse visualization or outliers, as long as you use early
-exaggeration. The only downside is if you don’t like the look of the
-more converged t-SNE result, but then you’re saying you don’t really
-like what optimizing the KL divergence gives you. In which case you can
-just stop optimizing early: in all the datasets here, 500 iterations of
-Nesterov + RMS scaling + early exaggeration beats the KL divergences of
-the DBD results after 1000 iterations.</p>
-<p>Here’s an example with <code>Mammoth</code>, which to my eyes gave
-the biggest difference in embedding between the two optimizers:</p>
-<p><a href="figures/gradient-scaling/mammoth-500-vs-1000.png"><img src="figures/gradient-scaling/mammoth-500-vs-1000.png" alt="Mammoth maps after 1,000 iterations of raw DBD (left) and 500 iterations of RMS Nesterov (right)."></a></p>
+</div>
+<div class="section level2">
+<h2 id="settings-for-early-exaggeration">Settings for Early Exaggeration<a class="anchor" aria-label="anchor" href="#settings-for-early-exaggeration"></a>
+</h2>
+<p>This Nesterov + RMS scaling + early exaggeration is so close to
+greatness. But the Fashion-MNIST results are a fly in the ointment. Can
+we fix it? Often when clusters get broken up, the rot has set in during
+the early exaggeration phase. And because the Lambert paper advocates
+turning off early exaggeration with Nesterov and RMS scaling, we can’t
+look to it for guidance on settings. But that means there is perhaps
+some low-hanging fruit to be had by tweaking the early exaggeration
+settings. Given how quickly the Nesterov optimizer converges, I’d
+propose the following ideas:</p>
+<ul>
+<li>Maybe you need to use a lower learning rate (that’s what the
+openTSNE learning rate does).</li>
+<li>Maybe you need to use a lower momentum.</li>
+<li>Maybe you need to do early exaggeration for a shorter number of
+iterations: I’ve noticed that in some cases, too much time spent in
+early exaggeration can cause the cost function to start going up which
+might well cause distortions in the embedding that may persist
+throughout the rest of the optimization.</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="nesterov-ee-settings">Early exaggeration settings for RMS-scaled Nesterov<a class="anchor" aria-label="anchor" href="#nesterov-ee-settings"></a>
+</h2>
+<p>These are the parameters I settled on. For this grid I’ll look only
+at RMS-scaled Nesterov.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Parameter</th>
+<th align="left">During early exaggeration</th>
+<th align="left">After early exaggeration</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Updates</td>
+<td align="left">First 100 or 250</td>
+<td align="left">Remaining updates to 1,000</td>
+</tr>
+<tr class="even">
+<td align="left">Exaggeration factor</td>
+<td align="left">12</td>
+<td align="left">1</td>
+</tr>
+<tr class="odd">
+<td align="left">Learning rate (<span class="math inline">\eta</span>)</td>
+<td align="left">1 or 1/12</td>
+<td align="left">1</td>
+</tr>
+<tr class="even">
+<td align="left">Momentum (<span class="math inline">\mu</span>)</td>
+<td align="left">0.995 or 0.9</td>
+<td align="left">0.995</td>
+</tr>
+</tbody>
+</table>
+<p>Below is how it would look with <code>smallvis</code> if you want to
+run it yourself. You can provide a callback to the optimizer
+<code>eta</code> and <code>mu</code> parameters to allow them to have a
+schedule. The <code>mom_switch_iter</code> and other momentum-related
+parameters in the top-level <code>smallvis</code> parameters are only
+for default DBD optimization, so if you provide a custom optimizer,
+those get ignored.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Compute the neighbors once and reuse them across settings.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">nn</span> <span class="op">&lt;-</span> <span class="fu">rnndescent</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/rnndescent/reference/rnnd_knn.html" class="external-link">rnnd_knn</a></span><span class="op">(</span><span class="va">X</span>, k <span class="op">=</span> <span class="fl">91</span>, n_threads <span class="op">=</span> <span class="fl">6</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># These are the parameters for one of the eight settings.</span></span>
+<span><span class="va">ee_updates</span> <span class="op">&lt;-</span> <span class="fl">100</span></span>
+<span><span class="va">ee_eta</span> <span class="op">&lt;-</span> <span class="fl">1</span> <span class="op">/</span> <span class="fl">12</span></span>
+<span><span class="va">ee_mu</span> <span class="op">&lt;-</span> <span class="fl">0.9</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/smallvis.html">smallvis</a></span><span class="op">(</span></span>
+<span>  <span class="va">X</span>,</span>
+<span>  neighbors <span class="op">=</span> <span class="va">nn</span>,</span>
+<span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"tsne"</span>, repulsion <span class="op">=</span> <span class="st">"hybrid"</span><span class="op">)</span>,</span>
+<span>  scale <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  Y_init <span class="op">=</span> <span class="st">"spca"</span>,</span>
+<span>  Y_init_sdev <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  perplexity <span class="op">=</span> <span class="fl">30</span>,</span>
+<span>  n_threads <span class="op">=</span> <span class="fl">6</span>,</span>
+<span>  exaggeration_factor <span class="op">=</span> <span class="fl">12</span>,</span>
+<span>  stop_lying_iter <span class="op">=</span> <span class="va">ee_updates</span>,</span>
+<span>  opt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>    <span class="st">"nag"</span>,</span>
+<span>    eta <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="kw">if</span> <span class="op">(</span><span class="va">i</span> <span class="op">&lt;=</span> <span class="va">ee_updates</span><span class="op">)</span> <span class="va">ee_eta</span> <span class="kw">else</span> <span class="fl">1</span>,</span>
+<span>    mu <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="kw">if</span> <span class="op">(</span><span class="va">i</span> <span class="op">&lt;=</span> <span class="va">ee_updates</span><span class="op">)</span> <span class="va">ee_mu</span> <span class="kw">else</span> <span class="fl">0.995</span>,</span>
+<span>    scale_grad <span class="op">=</span> <span class="fl">0.01</span></span>
+<span>  <span class="op">)</span>,</span>
+<span>  max_iter <span class="op">=</span> <span class="fl">1000</span>,</span>
+<span>  tol <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  epoch_callback <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  ret_extra <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">costs</span><span class="op">)</span></span></code></pre></div>
+<p>In the results I’m also not going to show the AUC values, and I’ll
+round neighbor preservation to the nearest whole percentage point. Bold
+values include ties at the precision shown.</p>
+<p>Maps are aligned to the <a href="#results">raw DBD maps with early
+exaggeration</a>.</p>
+<p>For completeness, I’ll show results for all six datasets.
+Fashion-MNIST and MNIST are the two where I’d look closely at the
+maps.</p>
+<div class="section level3">
+<h3 id="coil20-ee-settings">COIL-20<a class="anchor" aria-label="anchor" href="#coil20-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/coil20-ee.png"><img src="figures/gradient-scaling/coil20-ee.png" alt="COIL-20 maps colored by object."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right"><strong>0.378</strong></td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">0.382</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.390</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.393</td>
+<td align="right">75</td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">0.380</td>
+<td align="right">75</td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">0.382</td>
+<td align="right">75</td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.382</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.384</td>
+<td align="right">75</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="tasic2018pca100-ee-settings">Tasic 2018<a class="anchor" aria-label="anchor" href="#tasic2018pca100-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/tasic2018pca100-ee.png"><img src="figures/gradient-scaling/tasic2018pca100-ee.png" alt="Tasic 2018 maps colored by cell cluster."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">1.369</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right"><strong>1.364</strong></td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">1.372</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">1.382</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">1.366</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="fashion-ee-settings">Fashion-MNIST<a class="anchor" aria-label="anchor" href="#fashion-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/fashion-ee.png"><img src="figures/gradient-scaling/fashion-ee.png" alt="Fashion-MNIST maps colored by clothing class."></a></p>
+<p>Ok so we return to the scene of the crime. Do any of these maps hold
+up compared to the DBD results? Yes, some of them do. The results where
+we stop exaggerating at 100 iterations look very consistent, with one
+slight breakup of the sandal cluster for the learning rate 1, momentum
+0.995 result. With the longer exaggeration phase, a momentum of 0.9
+seems necessary.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right"><strong>2.270</strong></td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.272</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.276</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.284</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.288</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.277</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.282</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.277</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="mnist-ee-settings">MNIST<a class="anchor" aria-label="anchor" href="#mnist-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/mnist-ee.png"><img src="figures/gradient-scaling/mnist-ee.png" alt="MNIST maps colored by digit."></a></p>
+<p>For MNIST, stopping early exaggeration at 100 iterations looks like a
+less solid choice than it is with Fashion-MNIST. In the top-right map
+(learning rate 1/12, momentum 0.9), the 4s and 9s mix. In that map and
+the one to its left (momentum 0.995), you can also see the yellow 5
+cluster separating a small group of blue 8s from the rest.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.438</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right"><strong>2.429</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.462</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.465</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.447</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.436</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.434</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.437</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="mammoth50k-ee-settings">Mammoth<a class="anchor" aria-label="anchor" href="#mammoth50k-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/mammoth50k-ee.png"><img src="figures/gradient-scaling/mammoth50k-ee.png" alt="Mammoth maps colored by cluster ID."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">0.608</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right"><strong>0.607</strong></td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.613</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.625</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">0.624</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">0.610</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.613</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.619</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="ng20pacmap-ee-settings">20 Newsgroups<a class="anchor" aria-label="anchor" href="#ng20pacmap-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/ng20pacmap-ee.png"><img src="figures/gradient-scaling/ng20pacmap-ee.png" alt="20 Newsgroups maps colored by newsgroup."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE learning rate</th>
+<th align="right">EE momentum</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.212</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.164</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.243</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.186</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.173</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right"><strong>2.158</strong></td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.225</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.165</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Having got to the end of all that, I think a safe choice during early
+exaggeration is to keep the learning rate at 1 (a lot of the broken up
+clusters are associated with the learning rate dropping to 1/12), reduce
+the momentum to 0.9 during early exaggeration, but to keep the full 250
+iterations of exaggeration.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="bonus-datasets">Bonus datasets<a class="anchor" aria-label="anchor" href="#bonus-datasets"></a>
+</h2>
+<p>But I want to be sure those suggestions hold up, so here are two
+other datasets with some fairly noticeable clusters, Kuzushiji-MNIST
+(70,000 examples) and Macosko 2015 with 100 PCs (44,808 examples). Once
+again the <a href="https://jlmelville.github.io/uwot/articles/umap-examples.html" class="external-link">uwot
+UMAP examples</a> can provide more details. The two settings I think are
+worth trying are exaggeration for 100 iterations keeping the momentum at
+0.995, and exaggeration for 250 iterations with the momentum dropped to
+0.9 during that period. We’ll also compare this output to the DBD
+results.</p>
+<div class="section level3">
+<h3 id="kuzushiji-ee-settings">Kuzushiji-MNIST<a class="anchor" aria-label="anchor" href="#kuzushiji-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/kuzushiji-ee.png"><img src="figures/gradient-scaling/kuzushiji-ee.png" alt="Kuzushiji-MNIST maps colored by character class."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Optimizer</th>
+<th align="right">EE updates</th>
+<th align="left">Momentum during → after EE</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">DBD (raw)</td>
+<td align="right">250</td>
+<td align="left">0.5 → 0.8</td>
+<td align="right">2.627</td>
+<td align="right"><strong>34</strong></td>
+</tr>
+<tr class="even">
+<td align="left">Nesterov (RMS)</td>
+<td align="right">100</td>
+<td align="left">0.995 → 0.995</td>
+<td align="right"><strong>2.295</strong></td>
+<td align="right">33</td>
+</tr>
+<tr class="odd">
+<td align="left">Nesterov (RMS)</td>
+<td align="right">250</td>
+<td align="left">0.9 → 0.995</td>
+<td align="right">2.301</td>
+<td align="right">33</td>
+</tr>
+</tbody>
+</table>
+<p>The purple class 4 cluster in the lower-middle of the map is cohesive
+in the DBD and the 250 iteration early exaggeration result. So I
+consider that more evidence that the 250 exaggeration duration with the
+momentum at 0.9 is a good setting, although the KL divergence is not as
+low.</p>
+</div>
+<div class="section level3">
+<h3 id="macosko2015pca100-ee-settings">Macosko 2015 (100 PCs)<a class="anchor" aria-label="anchor" href="#macosko2015pca100-ee-settings"></a>
+</h3>
+<p><a href="figures/gradient-scaling/macosko2015pca100-ee.png"><img src="figures/gradient-scaling/macosko2015pca100-ee.png" alt="Macosko 2015 (100 PCs) maps colored by annotated cell type."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Optimizer</th>
+<th align="right">EE updates</th>
+<th align="left">Momentum during → after EE</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">DBD (raw)</td>
+<td align="right">250</td>
+<td align="left">0.5 → 0.8</td>
+<td align="right">4.004</td>
+<td align="right"><strong>17</strong></td>
+</tr>
+<tr class="even">
+<td align="left">Nesterov (RMS)</td>
+<td align="right">100</td>
+<td align="left">0.995 → 0.995</td>
+<td align="right">3.872</td>
+<td align="right">16</td>
+</tr>
+<tr class="odd">
+<td align="left">Nesterov (RMS)</td>
+<td align="right">250</td>
+<td align="left">0.9 → 0.995</td>
+<td align="right"><strong>3.840</strong></td>
+<td align="right">16</td>
+</tr>
+</tbody>
+</table>
+<p>Neither Nesterov result is exactly like the DBD result, but the 250
+iteration setting gives a map that looks closer and there doesn’t seem
+to be a lot of egregious cluster-splitting.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="bonus-conclusions">Bonus conclusions<a class="anchor" aria-label="anchor" href="#bonus-conclusions"></a>
+</h2>
+<p>Having looked at early exaggeration settings in detail, my
+recommendations for Nesterov with RMS scaling are:</p>
+<ul>
+<li>do early exaggeration for 250 iterations.</li>
+<li>drop the momentum to 0.9 during early exaggeration.</li>
+<li>increase the momentum back to 0.995 after early exaggeration.</li>
+<li>keep the learning rate at 1.</li>
+</ul>
+<p>At that point it’s a very powerful recipe for generating good t-SNE
+embeddings. The only downside is if you don’t like the look of the more
+converged t-SNE result. In that case, you can just stop optimizing early
+and get a DBD-like result in much fewer iterations. Here’s an example
+with the Mammoth dataset, which to my eyes gave the biggest difference
+in embedding between the two optimizers in the Results section:</p>
+<p><a href="figures/gradient-scaling/mammoth-500-vs-1000.png"><img src="figures/gradient-scaling/mammoth-500-vs-1000.png" alt="Mammoth after 1,000 updates of raw DBD and 500 of RMS-scaled Nesterov."></a></p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Optimizer</th>
+<th align="right">Updates</th>
+<th align="right">KL</th>
+<th align="right">30-NN (%)</th>
+<th align="right">Mean optimization time (s)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">DBD</td>
+<td align="right">1,000</td>
+<td align="right">0.985</td>
+<td align="right"><strong>79</strong></td>
+<td align="right">30.5</td>
+</tr>
+<tr class="even">
+<td align="left">Nesterov</td>
+<td align="right">500</td>
+<td align="right"><strong>0.722</strong></td>
+<td align="right"><strong>79</strong></td>
+<td align="right"><strong>13.2</strong></td>
+</tr>
+</tbody>
+</table>
 <p>Timings here are averages of two runs per optimizer using six
-threads, and you can see that the Nesterov plot is much faster to
-compute but with a quality much closer to the DBD plot than the Nesterov
-examples for 1000 iterations shown in the Results section. But even at
-500 iterations, the KL divergence is lower for Nesterov than DBD at this
-point in the optimization. For further speed improvements, you can also
-spend less time in the early exaggeration phase. On all six datasets,
-Nesterov + RMS with <code>exaggeration_factor = 12</code>,
-<code>stop_lying_iter = 100</code> and <code>max_iter = 400</code>
-reached a lower KL divergence than any of the DBD runs at 1,000
-iterations.</p>
+threads. To my eye, the Nesterov map at 500 iterations looks closer to
+the DBD map than it does after 1,000 iterations with the same settings.
+You can see the 1,000-iteration map in the bottom row, second column of
+the <a href="#mammoth50k-ee-settings">Mammoth early exaggeration
+results</a>. Even at 500 iterations, Nesterov already has a lower KL
+divergence than DBD at 1,000, and it took less than half the
+optimization time.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

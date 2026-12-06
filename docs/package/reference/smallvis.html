@@ -205,7 +205,7 @@ this case, use the gradient norm to stop early.</p></dd>
 
 
 <dt id="arg-momentum">momentum<a class="anchor" aria-label="anchor" href="#arg-momentum"></a></dt>
-<dd><p>Initial momentum value.</p></dd>
+<dd><p>Initial momentum for the default delta-bar-delta optimizer.</p></dd>
 
 
 <dt id="arg-final-momentum">final_momentum<a class="anchor" aria-label="anchor" href="#arg-final-momentum"></a></dt>
@@ -233,9 +233,7 @@ fixed rate. <code>"optsne"</code> fixes it at the number of observations divided
 by <code>exaggeration_factor</code>. <code>"openTSNE"</code> uses \(N/(4\alpha)\),
 where \(N\) is the number of observations and \(\alpha\) is the
 current exaggeration factor (1 outside exaggeration). The 4 accounts for
-the factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with
-a learning rate also accept <code>"openTSNE"</code> here or in <code>opt</code>.
-An explicit <code>eta</code> in <code>opt</code> takes precedence.</p></dd>
+the factor of 4 in the smallvis t-SNE gradient.</p></dd>
 
 
 <dt id="arg-min-gain">min_gain<a class="anchor" aria-label="anchor" href="#arg-min-gain"></a></dt>
@@ -243,8 +241,12 @@ An explicit <code>eta</code> in <code>opt</code> takes precedence.</p></dd>
 
 
 <dt id="arg-opt">opt<a class="anchor" aria-label="anchor" href="#arg-opt"></a></dt>
-<dd><p>Optional list specifying alternative minimization method. See
-"Alternative optimizers" section.</p></dd>
+<dd><p>Optional optimizer specification. When omitted, delta-bar-delta
+uses the top-level <code>eta</code>, <code>momentum</code>, <code>final_momentum</code>,
+<code>mom_switch_iter</code> and <code>min_gain</code>. When supplying <code>opt</code>,
+set optimizer parameters in the list, including for <code>"dbd"</code>.
+Omitted list entries use that optimizer's defaults. See "Alternative
+optimizers".</p></dd>
 
 
 <dt id="arg-exaggeration-factor">exaggeration_factor<a class="anchor" aria-label="anchor" href="#arg-exaggeration-factor"></a></dt>
@@ -903,6 +905,11 @@ Degree centrality of the averaged P matrix is available as <code>"pdeg"</code>.<
 be used, by passing a list to the <code>opt</code> parameter. The first item
 is the name of the optimizer. Subsequent items should be named values of
 the parameters specific to that optimizer.</p>
+<p>For built-in gradient-only optimizers with a learning rate, <code>eta</code>
+in this list can be a number, <code>"openTSNE"</code>, or a function of the
+update number (starting at 1). The function must return one finite,
+non-negative learning rate. For example, <code>function(i) if (i &lt;= 100)
+1/12 else 1</code> uses the lower rate for the first 100 updates.</p>
 <p>All built-in gradient-only optimizers accept <code>scale_grad</code> in this
 list. Its default, <code>FALSE</code>, uses the raw gradient. <code>TRUE</code> scales
 the gradient to unit root mean square (RMS). A positive number gives the
@@ -949,7 +956,10 @@ stays zero. Gradient diagnostics and <code>g2tol</code> use the raw gradient.</p
 <li><p><code>"steepd"</code> Steepest descent with fixed step size.</p><ul><li><p><code>eta</code> Step size.</p></li>
 </ul></li>
 <li><p><code>"nag"</code> Nesterov momentum evaluated at the current coordinates.</p><ul><li><p><code>eta</code> Learning rate.</p></li>
-<li><p><code>mu</code> Momentum coefficient.</p></li>
+<li><p><code>mu</code> Momentum coefficient or a function of the update
+      number (starting at 1) returning one finite numeric coefficient.
+      For example, <code>function(i) if (i &lt;= 250) 0.9 else 0.995</code>
+      changes momentum on update 251 and retains the accumulated momentum.</p></li>
 <li><p><code>first_step</code> The default, <code>"long"</code>, applies the
       momentum coefficient from the start. For fixed momentum \(\mu\),
       the first displacement is \(1 + \mu\) times the gradient step,

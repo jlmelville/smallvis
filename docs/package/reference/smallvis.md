@@ -164,7 +164,7 @@ smallvis(
 
 - momentum:
 
-  Initial momentum value.
+  Initial momentum for the default delta-bar-delta optimizer.
 
 - final_momentum:
 
@@ -191,9 +191,7 @@ smallvis(
   `exaggeration_factor`. `"openTSNE"` uses \\N/(4\alpha)\\, where \\N\\
   is the number of observations and \\\alpha\\ is the current
   exaggeration factor (1 outside exaggeration). The 4 accounts for the
-  factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with a
-  learning rate also accept `"openTSNE"` here or in `opt`. An explicit
-  `eta` in `opt` takes precedence.
+  factor of 4 in the smallvis t-SNE gradient.
 
 - min_gain:
 
@@ -201,8 +199,11 @@ smallvis(
 
 - opt:
 
-  Optional list specifying alternative minimization method. See
-  "Alternative optimizers" section.
+  Optional optimizer specification. When omitted, delta-bar-delta uses
+  the top-level `eta`, `momentum`, `final_momentum`, `mom_switch_iter`
+  and `min_gain`. When supplying `opt`, set optimizer parameters in the
+  list, including for `"dbd"`. Omitted list entries use that optimizer's
+  defaults. See "Alternative optimizers".
 
 - exaggeration_factor:
 
@@ -957,6 +958,13 @@ can be used, by passing a list to the `opt` parameter. The first item is
 the name of the optimizer. Subsequent items should be named values of
 the parameters specific to that optimizer.
 
+For built-in gradient-only optimizers with a learning rate, `eta` in
+this list can be a number, `"openTSNE"`, or a function of the update
+number (starting at 1). The function must return one finite,
+non-negative learning rate. For example,
+`function(i) if (i <= 100) 1/12 else 1` uses the lower rate for the
+first 100 updates.
+
 All built-in gradient-only optimizers accept `scale_grad` in this list.
 Its default, `FALSE`, uses the raw gradient. `TRUE` scales the gradient
 to unit root mean square (RMS). A positive number gives the target RMS,
@@ -1042,7 +1050,10 @@ Optimizers and their parameters include:
 
   - `eta` Learning rate.
 
-  - `mu` Momentum coefficient.
+  - `mu` Momentum coefficient or a function of the update number
+    (starting at 1) returning one finite numeric coefficient. For
+    example, `function(i) if (i <= 250) 0.9 else 0.995` changes momentum
+    on update 251 and retains the accumulated momentum.
 
   - `first_step` The default, `"long"`, applies the momentum coefficient
     from the start. For fixed momentum \\\mu\\, the first displacement
