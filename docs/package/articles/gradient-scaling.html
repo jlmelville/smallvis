@@ -1661,6 +1661,798 @@ results</a>. Even at 500 iterations, Nesterov already has a lower KL
 divergence than DBD at 1,000, and it took less than half the
 optimization time.</p>
 </div>
+<div class="section level2">
+<h2 id="raw-nesterov-ee-settings">Does Nesterov still need RMS scaling?<a class="anchor" aria-label="anchor" href="#raw-nesterov-ee-settings"></a>
+</h2>
+<p>I really thought we were done. But if better early exaggeration
+settings helped RMS-scaled Nesterov produce more cohesive maps, could
+they also help Nesterov with raw gradients?</p>
+<p>So let’s basically repeat all of the previous section, but don’t
+apply the RMS scaling to the gradient.</p>
+<p>The base learning rate is <span class="math inline">N/4</span> for
+raw gradients and 1 for gradients scaled to RMS 0.01. During early
+exaggeration, each run uses either its full base rate or one twelfth of
+it. For the raw gradient those rates are <span class="math inline">N/4</span> and <span class="math inline">N/48</span>. After exaggeration both runs use their
+full base rate and momentum 0.995.</p>
+<p>In the smallvis call above, set <code>scale_grad = FALSE</code>. Use
+<code>eta = nrow(X) / 4</code> for the full rate or
+<code>eta = "openTSNE"</code> for the reduced rate.</p>
+<p>Once again we are going to have to look at the embeddings to see if
+anything odd appears, but we will reserve most of our scrutiny for
+Fashion-MNIST and MNIST. For these six datasets, I include the
+RMS-scaled results from part two alongside the raw maps so they’re
+easier to compare.</p>
+<div class="section level3">
+<h3 id="coil20-raw-rms">COIL-20<a class="anchor" aria-label="anchor" href="#coil20-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/coil20-ee-raw-rms.png"><img src="figures/gradient-scaling/coil20-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on COIL-20, colored by object."></a></p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">2.434</td>
+<td align="right"><strong>0.378</strong></td>
+<td align="right">40</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">1.811</td>
+<td align="right">0.382</td>
+<td align="right">50</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.411</td>
+<td align="right">0.390</td>
+<td align="right"><strong>75</strong></td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.410</td>
+<td align="right">0.393</td>
+<td align="right">74</td>
+<td align="right">75</td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">1.883</td>
+<td align="right">0.380</td>
+<td align="right">49</td>
+<td align="right">75</td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.264</td>
+<td align="right">0.382</td>
+<td align="right">43</td>
+<td align="right">75</td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.409</td>
+<td align="right">0.382</td>
+<td align="right">74</td>
+<td align="right"><strong>76</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>0.402</strong></td>
+<td align="right">0.384</td>
+<td align="right"><strong>75</strong></td>
+<td align="right">75</td>
+</tr>
+</tbody>
+</table>
+<p>A pattern that will play out over and over is that not turning down
+the learning rate during early exaggeration leads to horrible
+embeddings. So bad that even the neighborhood preservation values flag
+it.</p>
+<p>The COIL-20 maps still look fine after turning down the momentum. The
+numerical pattern holds across all six datasets in the grid. With raw
+gradients, turning down the early learning rate improved both KL and
+30-NN overlap in all 24 comparisons. At that reduced rate, dropping
+early momentum from 0.995 to 0.9 lowered KL in all 12 comparisons.</p>
+</div>
+<div class="section level3">
+<h3 id="tasic2018pca100-raw-rms">Tasic 2018<a class="anchor" aria-label="anchor" href="#tasic2018pca100-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/tasic2018pca100-ee-raw-rms.png"><img src="figures/gradient-scaling/tasic2018pca100-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on Tasic 2018, colored by cell cluster."></a></p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">3.542</td>
+<td align="right">1.369</td>
+<td align="right">29</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.615</td>
+<td align="right"><strong>1.364</strong></td>
+<td align="right">38</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">1.386</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>1.363</strong></td>
+<td align="right">1.372</td>
+<td align="right"><strong>46</strong></td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">3.779</td>
+<td align="right">1.382</td>
+<td align="right">28</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.758</td>
+<td align="right">1.366</td>
+<td align="right">37</td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">1.410</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+<td align="right"><strong>46</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">1.368</td>
+<td align="right">1.370</td>
+<td align="right"><strong>46</strong></td>
+<td align="right"><strong>46</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="fashion-raw-rms">Fashion-MNIST<a class="anchor" aria-label="anchor" href="#fashion-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/fashion-ee-raw-rms.png"><img src="figures/gradient-scaling/fashion-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on Fashion-MNIST, colored by clothing class."></a></p>
+<p>The importance of the reduced momentum with the raw gradient is clear
+in these plots, just as with RMS-scaling. Look just below and to the
+right of the orange trousers in the rightmost column. At both
+exaggeration durations, the raw map leaves a small island of
+mustard-colored sandals there. In the RMS-scaled map directly below each
+one, the sandals sit together.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">5.135</td>
+<td align="right"><strong>2.270</strong></td>
+<td align="right">20</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">4.593</td>
+<td align="right">2.272</td>
+<td align="right">22</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.288</td>
+<td align="right">2.276</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>2.260</strong></td>
+<td align="right">2.284</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">5.310</td>
+<td align="right">2.288</td>
+<td align="right">19</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">4.530</td>
+<td align="right">2.277</td>
+<td align="right">22</td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.317</td>
+<td align="right">2.282</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>32</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.268</td>
+<td align="right">2.277</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>32</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="mnist-raw-rms">MNIST<a class="anchor" aria-label="anchor" href="#mnist-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/mnist-ee-raw-rms.png"><img src="figures/gradient-scaling/mnist-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on MNIST, colored by digit."></a></p>
+<p>With raw gradients, once you start using the reduced learning rate,
+there isn’t much sign of any broken-up or mixed clusters at either 100
+or 250 exaggeration updates.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">4.422</td>
+<td align="right">2.438</td>
+<td align="right">23</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">3.886</td>
+<td align="right"><strong>2.429</strong></td>
+<td align="right">26</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.455</td>
+<td align="right">2.462</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>2.437</strong></td>
+<td align="right">2.465</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">4.451</td>
+<td align="right">2.447</td>
+<td align="right">23</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">3.803</td>
+<td align="right">2.436</td>
+<td align="right">26</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.451</td>
+<td align="right">2.434</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.444</td>
+<td align="right">2.437</td>
+<td align="right"><strong>32</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="mammoth50k-raw-rms">Mammoth<a class="anchor" aria-label="anchor" href="#mammoth50k-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/mammoth50k-ee-raw-rms.png"><img src="figures/gradient-scaling/mammoth50k-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on Mammoth, colored by cluster ID."></a></p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">1.614</td>
+<td align="right">0.608</td>
+<td align="right">68</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.838</td>
+<td align="right"><strong>0.607</strong></td>
+<td align="right">59</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.645</td>
+<td align="right">0.613</td>
+<td align="right"><strong>80</strong></td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>0.632</strong></td>
+<td align="right">0.625</td>
+<td align="right"><strong>80</strong></td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">1.752</td>
+<td align="right">0.624</td>
+<td align="right">66</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">2.470</td>
+<td align="right">0.610</td>
+<td align="right">63</td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">0.692</td>
+<td align="right">0.613</td>
+<td align="right"><strong>80</strong></td>
+<td align="right"><strong>80</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">0.640</td>
+<td align="right">0.619</td>
+<td align="right"><strong>80</strong></td>
+<td align="right"><strong>80</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="ng20pacmap-raw-rms">20 Newsgroups<a class="anchor" aria-label="anchor" href="#ng20pacmap-raw-rms"></a>
+</h3>
+<p><a href="figures/gradient-scaling/ng20pacmap-ee-raw-rms.png"><img src="figures/gradient-scaling/ng20pacmap-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on 20 Newsgroups, colored by newsgroup."></a></p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">EE updates</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">EE momentum</th>
+<th align="right">Raw KL</th>
+<th align="right">RMS KL</th>
+<th align="right">Raw 30-NN (%)</th>
+<th align="right">RMS 30-NN (%)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">5.842</td>
+<td align="right">2.212</td>
+<td align="right">14</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">5.482</td>
+<td align="right">2.164</td>
+<td align="right">15</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.181</td>
+<td align="right">2.243</td>
+<td align="right"><strong>35</strong></td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">100</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right"><strong>2.170</strong></td>
+<td align="right">2.186</td>
+<td align="right"><strong>35</strong></td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.995</td>
+<td align="right">6.122</td>
+<td align="right">2.173</td>
+<td align="right">12</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1</td>
+<td align="right">0.9</td>
+<td align="right">5.310</td>
+<td align="right"><strong>2.158</strong></td>
+<td align="right">16</td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="odd">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.995</td>
+<td align="right">2.173</td>
+<td align="right">2.225</td>
+<td align="right"><strong>35</strong></td>
+<td align="right"><strong>35</strong></td>
+</tr>
+<tr class="even">
+<td align="right">250</td>
+<td align="right">1/12</td>
+<td align="right">0.9</td>
+<td align="right">2.172</td>
+<td align="right">2.165</td>
+<td align="right"><strong>35</strong></td>
+<td align="right"><strong>35</strong></td>
+</tr>
+</tbody>
+</table>
+<p>My takeaway from these results is that:</p>
+<ul>
+<li>without RMS scaling, you MUST reduce the learning rate during early
+exaggeration to stave off disaster.</li>
+<li>once you have done that, reducing the momentum is also always
+helpful for the final KL</li>
+<li>whether you need 100 or 250 iterations of early exaggeration is
+unclear. For RMS gradients, I settled on 250 iterations based on a
+visual inspection. With raw gradients, 100 updates gave lower KL on five
+of the six datasets, but the differences were small.</li>
+<li>visually, either setting seems fine.</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="checking-in-with-the-additional-datasets">Checking in with the additional datasets<a class="anchor" aria-label="anchor" href="#checking-in-with-the-additional-datasets"></a>
+</h3>
+<p>Let’s also look at the Kuzushiji-MNIST and Macosko 2015 (100 PCs)
+datasets to see if anything odd appears. It seems pretty clear that we
+have a good set of parameters at this point:</p>
+<ul>
+<li>momentum of 0.9 during early exaggeration.</li>
+<li>for raw gradients, use the reduced learning rate during early
+exaggeration.</li>
+<li>for RMS gradients, use the full learning rate during early
+exaggeration.</li>
+<li>250 iterations of early exaggeration is a good choice for both RMS
+and raw gradients, but we might be able to get away with 100 iterations
+for raw gradients.</li>
+</ul>
+<p>Below are the embeddings after 1,000 updates of raw (top row) and
+RMS-scaled Nesterov (bottom row). Early exaggeration ends after 100
+updates on the left and 250 on the right. In all four panels, momentum
+rises from 0.9 to 0.995 when exaggeration ends.</p>
+<div class="section level4">
+<h4 id="kuzushiji-raw-rms">Kuzushiji-MNIST<a class="anchor" aria-label="anchor" href="#kuzushiji-raw-rms"></a>
+</h4>
+<p><a href="figures/gradient-scaling/kuzushiji-ee-raw-rms.png"><img src="figures/gradient-scaling/kuzushiji-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on Kuzushiji-MNIST, colored by character class."></a></p>
+<p>The two raw maps in the top row look much alike, and the raw KL is
+slightly lower with 100 exaggeration updates than with 250 (2.294 versus
+2.297). I’d be happy to stop exaggerating at 100 here. The more obvious
+visual change is in the RMS maps, where the purple class 4 group near
+the bottom looks more cohesive at 250.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Gradient</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">KL (100 EE)</th>
+<th align="right">30-NN (100 EE, %)</th>
+<th align="right">KL (250 EE)</th>
+<th align="right">30-NN (250 EE, %)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Raw</td>
+<td align="right">1/12</td>
+<td align="right"><strong>2.294</strong></td>
+<td align="right"><strong>33</strong></td>
+<td align="right"><strong>2.297</strong></td>
+<td align="right"><strong>33</strong></td>
+</tr>
+<tr class="even">
+<td align="left">RMS</td>
+<td align="right">1</td>
+<td align="right"><strong>2.294</strong></td>
+<td align="right"><strong>33</strong></td>
+<td align="right">2.301</td>
+<td align="right"><strong>33</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level4">
+<h4 id="macosko2015pca100-raw-rms">Macosko 2015 (100 PCs)<a class="anchor" aria-label="anchor" href="#macosko2015pca100-raw-rms"></a>
+</h4>
+<p><a href="figures/gradient-scaling/macosko2015pca100-ee-raw-rms.png"><img src="figures/gradient-scaling/macosko2015pca100-ee-raw-rms.png" alt="Raw and RMS-scaled Nesterov on Macosko 2015 (100 PCs), colored by annotated cell type."></a></p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Gradient</th>
+<th align="right">EE rate multiplier</th>
+<th align="right">KL (100 EE)</th>
+<th align="right">30-NN (100 EE, %)</th>
+<th align="right">KL (250 EE)</th>
+<th align="right">30-NN (250 EE, %)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Raw</td>
+<td align="right">1/12</td>
+<td align="right">3.843</td>
+<td align="right"><strong>16</strong></td>
+<td align="right">3.849</td>
+<td align="right"><strong>16</strong></td>
+</tr>
+<tr class="even">
+<td align="left">RMS</td>
+<td align="right">1</td>
+<td align="right"><strong>3.836</strong></td>
+<td align="right"><strong>16</strong></td>
+<td align="right"><strong>3.840</strong></td>
+<td align="right"><strong>16</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Visually, there’s not really much to choose between the two
+settings.</p>
+<p>With the reduced rate and early momentum 0.9, raw Nesterov gives a
+slightly lower KL with 100 exaggeration updates on both datasets. Across
+all eight datasets, only COIL-20 gives a lower KL with 250 updates under
+this raw schedule.</p>
+</div>
+</div>
+</div>
+<div class="section level2">
+<h2 id="final-conclusions">Final conclusions<a class="anchor" aria-label="anchor" href="#final-conclusions"></a>
+</h2>
+<p>Having now looked at the early exaggeration settings for both
+gradient-scaled Nesterov and raw Nesterov, what seemed like a clear
+superiority of gradient-scaled Nesterov over raw Nesterov is now
+reduced. We were already reducing the raw learning rate during early
+exaggeration in part one. What helped here was dropping the early
+momentum from 0.995 to 0.9. With 250 exaggeration updates, that roughly
+halved the mean absolute gap in KL between raw and RMS-scaled Nesterov
+across the six original datasets, from about 0.027 to 0.014.</p>
+<p>With 250 exaggeration updates, RMS scaling gave a lower KL than raw
+Nesterov on six of eight datasets. If we keep RMS at 250 and shorten
+exaggeration to 100 updates for raw Nesterov, RMS still wins on five of
+eight. The gap was usually larger when RMS won. RMS scaling also
+produced a small visual advantage in Fashion-MNIST. The small island of
+sandals sits apart from the other sandals in the raw gradient map, but
+rejoins them in the RMS-scaled map. The sandals also stay together in
+the DBD map. My advice:</p>
+<ul>
+<li>Nesterov optimization with momentum 0.995 works very well with
+t-SNE</li>
+<li>You should still use early exaggeration</li>
+<li>You should reduce the momentum to 0.9 during early exaggeration</li>
+<li>RMS scaling the gradient is a good idea</li>
+<li>If you don’t RMS scale the gradient, reduce the learning rate during
+early exaggeration by a factor of <span class="math inline">\alpha</span>
+</li>
+<li>If you don’t RMS scale the gradient, you can get away with 100
+iterations of early exaggeration instead of 250</li>
+</ul>
+</div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
 </div>
