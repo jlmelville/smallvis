@@ -48,6 +48,9 @@ opt_create <- function(optlist, verbose = FALSE) {
     }
     optlist$verbose <- verbose
     opt <- do.call(get(name), optlist)
+    if (is.function(opt$eta)) {
+      opt$eta_schedule <- opt$eta
+    }
     opt$scale_grad <- scale_grad
     opt$smallvis_step <- opt_step_internal
     opt$smallvis_uses_function <- FALSE
@@ -99,6 +102,15 @@ opt_step <- function(opt, cost_fn, Y, iter) {
 
 # One step of optimization using the non-mize optimizers
 opt_step_internal <- function(opt, cost_fn, Y, iter) {
+  if (!is.null(opt$eta_schedule)) {
+    eta <- opt$eta_schedule(iter)
+    if (!is.numeric(eta) || length(eta) != 1L || !is.finite(eta) || eta < 0) {
+      stop(
+        "The eta schedule must return one finite non-negative learning rate per update"
+      )
+    }
+    opt$eta <- eta
+  }
   if (iter == 1) {
     opt <- opt_init(opt, nrow(Y), ncol(Y))
   }
@@ -633,7 +645,6 @@ mom <- function(eta = 1, mu = 0.9, verbose = FALSE) {
 }
 
 # Nesterov-style momentum
-# if mu is set to a non numeric value, uses the Nesterov schedule
 nag <- function(
   eta = 1,
   mu = 0.9,
@@ -646,7 +657,17 @@ nag <- function(
     mu = mu,
     gap = 0,
     upd = function(opt, cost_fn, Y, iter, G) {
-      mu_t <- if (is.numeric(mu)) mu else 1 - 3 / (5 + iter)
+      mu_t <- if (is.function(mu)) {
+        value <- mu(iter)
+        if (!is.numeric(value) || length(value) != 1L || !is.finite(value)) {
+          stop("The nag mu schedule must return one finite number per update")
+        }
+        value
+      } else if (is.numeric(mu)) {
+        mu
+      } else {
+        1 - 3 / (5 + iter)
+      }
       if (iter == 1 && first_step == "short") {
         mu_t <- 0
       }

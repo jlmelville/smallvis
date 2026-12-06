@@ -419,6 +419,12 @@
 #' is the name of the optimizer. Subsequent items should be named values of
 #' the parameters specific to that optimizer.
 #'
+#' For built-in gradient-only optimizers with a learning rate, \code{eta}
+#' in this list can be a number, \code{"openTSNE"}, or a function of the
+#' update number (starting at 1). The function must return one finite,
+#' non-negative learning rate. For example, \code{function(i) if (i <= 100)
+#' 1/12 else 1} uses the lower rate for the first 100 updates.
+#'
 #' All built-in gradient-only optimizers accept \code{scale_grad} in this
 #' list. Its default, \code{FALSE}, uses the raw gradient. \code{TRUE} scales
 #' the gradient to unit root mean square (RMS). A positive number gives the
@@ -487,7 +493,10 @@
 #'   \item{\code{"nag"}} Nesterov momentum evaluated at the current coordinates.
 #'   \itemize{
 #'     \item{\code{eta}} Learning rate.
-#'     \item{\code{mu}} Momentum coefficient.
+#'     \item{\code{mu}} Momentum coefficient or a function of the update
+#'       number (starting at 1) returning one finite numeric coefficient.
+#'       For example, \code{function(i) if (i <= 250) 0.9 else 0.995}
+#'       changes momentum on update 251 and retains the accumulated momentum.
 #'     \item{\code{first_step}} The default, \code{"long"}, applies the
 #'       momentum coefficient from the start. For fixed momentum \eqn{\mu},
 #'       the first displacement is \eqn{1 + \mu} times the gradient step,
@@ -619,7 +628,7 @@
 #'   this off.
 #' @param epoch After every \code{epoch} number of steps, calculates and
 #'   displays the cost value and calls \code{epoch_callback}, if supplied.
-#' @param momentum Initial momentum value.
+#' @param momentum Initial momentum for the default delta-bar-delta optimizer.
 #' @param final_momentum Final momentum value. If
 #'   \code{late_exaggeration_factor > 1}, then during late exaggeration, the
 #'   momentum is switched back to \code{momentum} from this value.
@@ -638,12 +647,14 @@
 #'   by \code{exaggeration_factor}. \code{"openTSNE"} uses \eqn{N/(4\alpha)},
 #'   where \eqn{N} is the number of observations and \eqn{\alpha} is the
 #'   current exaggeration factor (1 outside exaggeration). The 4 accounts for
-#'   the factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with
-#'   a learning rate also accept \code{"openTSNE"} here or in \code{opt}.
-#'   An explicit \code{eta} in \code{opt} takes precedence.
+#'   the factor of 4 in the smallvis t-SNE gradient.
 #' @param min_gain Minimum gradient descent step size.
-#' @param opt Optional list specifying alternative minimization method. See
-#'   "Alternative optimizers" section.
+#' @param opt Optional optimizer specification. When omitted, delta-bar-delta
+#'   uses the top-level \code{eta}, \code{momentum}, \code{final_momentum},
+#'   \code{mom_switch_iter} and \code{min_gain}. When supplying \code{opt},
+#'   set optimizer parameters in the list, including for \code{"dbd"}.
+#'   Omitted list entries use that optimizer's defaults. See "Alternative
+#'   optimizers".
 #' @param exaggeration_factor Numerical value to multiply input probabilities
 #'   by, during the early exaggeration phase. A value between
 #'   4-12 is normal. Usually un-necessary if not using \code{Y_init = "rand"}.
@@ -1304,28 +1315,25 @@ smallvis_run <- function(
   }
 
   # Optimizer
-  opt <- as.list(opt)
-  if (opt[[1]] == "dbd" || opt[[1]] == "ndbd") {
-    if (eta == "optsne") {
-      eta <- n / exaggeration_factor
-      tsmessage("Using opt-SNE learning rate = ", formatC(eta))
-    }
-    opt_list <- lmerge(
-      opt,
-      list(
-        momentum = momentum,
-        final_momentum = final_momentum,
-        mom_switch_iter = mom_switch_iter,
-        eta = eta,
-        min_gain = min_gain,
-        verbose = verbose
-      )
+  default_dbd <- missing(opt)
+  opt_list <- if (default_dbd) {
+    list(
+      "dbd",
+      momentum = momentum,
+      final_momentum = final_momentum,
+      mom_switch_iter = mom_switch_iter,
+      eta = eta,
+      min_gain = min_gain,
+      verbose = verbose
     )
   } else {
-    opt_list <- opt
-    if (identical(eta, "openTSNE") && is.null(opt_list$eta)) {
-      opt_list$eta <- eta
-    }
+    as.list(opt)
+  }
+  if (
+    opt_list[[1]] %in% c("dbd", "ndbd") && identical(opt_list$eta, "optsne")
+  ) {
+    opt_list$eta <- n / exaggeration_factor
+    tsmessage("Using opt-SNE learning rate = ", formatC(opt_list$eta))
   }
   opt <- opt_create(opt_list, verbose = verbose)
   phase_rate <- identical(opt$eta, "openTSNE")
@@ -1749,12 +1757,11 @@ smallvis_run <- function(
 
         opt_stage <- opt_stages[opt_stage_idx]
         if (opt_stage == "early") {
-          # stop early exaggeration and adjust mom_switch_iter accordingly
-          # Only applies to DBD optimizer
-          n_low_mom_iters <- mom_switch_iter - stop_lying_iter
+          if (default_dbd) {
+            delay <- opt$mom_switch_iter - stop_lying_iter
+            opt$mom_switch_iter <- iter + 1 + delay
+          }
           stop_lying_iter <- iter + 1
-          mom_switch_iter <- stop_lying_iter + n_low_mom_iters
-          opt$mom_switch_iter <- mom_switch_iter
         }
 
         # we know there is at least one more stage or we would have hit the

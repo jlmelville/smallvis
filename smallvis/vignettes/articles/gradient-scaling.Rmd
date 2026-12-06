@@ -55,8 +55,7 @@ I used the following hyperparameters:
   differences in how the learning rate is used in smallvis versus openTSNE.
 - For RMS scaling, the learning rate is $\eta = 1$, as used in the Lambert paper. Whether it would 
   be useful to integrate an exaggeration-aware learning rate given that we explicitly rescale the 
-  gradient is a separate question. I don't want to have the scope of this investigation sprawl into
-  incomprehensibility, so I don't interrogate that here.
+  gradient is a separate question, which we'll look at later.
 - Early exaggeration factor ($\alpha$) `12`
 - Early exaggeration duration `250`
 - For calculating the forces, I used a hybrid [FFT](https://doi.org/10.1038/s41592-018-0308-4)/
@@ -204,8 +203,7 @@ dbd_rms <- smallvis(
   ret_extra = TRUE,
   exaggeration_factor = 12,
   stop_lying_iter = 250,
-  mom_switch_iter = 250,
-  opt = list("dbd", eta = 1, scale_grad = 0.01)
+  opt = list("dbd", eta = 1, mom_switch_iter = 250, scale_grad = 0.01)
 )
 sum(dbd_rms$costs)
 
@@ -299,6 +297,13 @@ I wouldn't say most of this is apparent from the maps though.
 
 [![Eight maps colored by clothing class.](figures/gradient-scaling/fashion.png)](figures/gradient-scaling/fashion.png)
 
+Fashion-MNIST has some clear clusters, but a lot of overlap. For the DBD results, you can see that
+the yellow/brown clusters (sandals and sneakers) on the right and also the blue/yellow clusters
+(bags and sandals) get more cohesive when early exaggeration is turned on. But for the Nesterov
+results, all the maps lack the cohesive clusters that the DBD + early exaggeration produces. For
+the Nesterov result without RMS scaling, early exaggeration even breaks up the trouser cluster
+(orange at the top).
+
 |Optimizer |Gradient |EE  |        KL| 30-NN (%)|        AUC|
 |:---------|:--------|:---|---------:|---------:|----------:|
 |DBD       |raw      |off |     2.575|     32.85|     0.4118|
@@ -310,18 +315,21 @@ I wouldn't say most of this is apparent from the maps though.
 |Nesterov  |RMS      |off |     2.323|     32.26|     0.4342|
 |Nesterov  |RMS      |on  | **2.288**|     32.35|     0.4210|
 
-Same story here. Nesterov is better than DBD, RMS helps Nesterov but not DBD, and early exaggeration
-always helps.
+But the numbers in this table don't really alert you to the situation with the maps. It's more of
+the same story we saw with the previous datasets: In terms of KL divergence, Nesterov is better
+than DBD, RMS helps Nesterov but not DBD, and early exaggeration always helps.
+
+There's a lesson here: you have to look at the maps when you are evaluating t-SNE results. A lower
+KL divergence doesn't always mean a better embedding. And I am not sure the neighbor preservation
+or the AUC values are doing a good job of alerting you to the situation either.
 
 ### MNIST
 
 [![Eight MNIST maps colored by handwritten digit.](figures/gradient-scaling/mnist.png)](figures/gradient-scaling/mnist.png)
 
-Surely the most t-SNE-d dataset of all time. Let's just take a look at the maps and make sure there
-is nothing up with them... ugh. Look at all the non-exaggerated maps. Several digit classes are all
-broken up. This is the poster child for why you use early exaggeration. Nesterov with RMS scaling
-is certainly not enough to fix this. If you showed me any of those I'd say to you "yeah, you might
-want to try early exaggeration".
+Surely the most t-SNE'd dataset of all time. So any visual distortions should be obvious. And we
+have a similar problem here as with Fashion-MNIST. For the non-exaggerated maps, several digit
+classes are all broken up. This is the poster child for why you use early exaggeration.
 
 |Optimizer |Gradient |EE  |        KL| 30-NN (%)|        AUC|
 |:---------|:--------|:---|---------:|---------:|----------:|
@@ -334,9 +342,9 @@ want to try early exaggeration".
 |Nesterov  |RMS      |off |     2.539|     32.60| **0.3849**|
 |Nesterov  |RMS      |on  | **2.447**|     32.52|     0.3835|
 
-But I don't know if you could tell there was a problem from looking at these numbers. The broad
-trends are the same as with Fashion-MNIST. There is a lesson here. Note also that the AUC
-unerringly picks the maps without early exaggeration in all pairwise comparisons here.
+Once again, the numbers in the tables don't tell you there is a problem with the visualization. The
+broad trends are the same as with Fashion-MNIST. Note also that the AUC unerringly picks the maps
+without early exaggeration in all pairwise comparisons here.
 
 ### Mammoth
 
@@ -387,19 +395,17 @@ coordinates in place of the current coordinates changes KL by less than 0.00011,
 ## Conclusions
 
 Hats partially off to Lambert and co-workers. It does seem they are onto something with RMS scaling
-and the Nesterov momentum optimizer and it holds up with larger datasets. That said, I wouldn't be
-turning off early exaggeration, because it's always better to have it when combined with Nesterov
-and RMS scaling. In fact Nesterov + RMS scaling + early exaggeration gives the lowest KL divergence
-for all six datasets. From this evaluation, it would be hard to argue against it being the default
-choice for t-SNE.
+and the Nesterov momentum optimizer and it holds up with larger datasets, but visually it's clear
+that you have to use early exaggeration. And the quantitative results support this: Nesterov +
+RMS scaling + early exaggeration gives the lowest KL divergence for all six datasets. From this
+evaluation, if it wasn't for the Fashion-MNIST results, it would be hard to argue against it being
+the default choice for t-SNE.
 
-And we have to talk about those MNIST maps. **You have to look at the maps** when you are evaluating
-t-SNE results. The rest of the datasets look ok without it, but MNIST provides very solid evidence
-that early exaggeration is not something you can skip. It's unfortunate the Lambert paper didn't
-provide any visualizations of the maps, because maybe there is some other setting I missed that
-would have made a difference. But I don't think there is. I think we're stuck with early
-exaggeration even with Nesterov and RMS scaling. This is a bit of a problem because "without early
-exaggeration" isn't just in the abstract, it's in the title of the paper.
+It's unfortunate the Lambert paper didn't provide any visualizations of the maps, because maybe
+there is some other setting I missed that would have made a difference. But I don't think there is.
+I think we're stuck with early exaggeration even with Nesterov and RMS scaling. This is a bit of a
+problem because "without early exaggeration" isn't just in the abstract, it's in the title of the
+paper.
 
 In the same vein, I would caution against the AUC and neighbor preservation values as a proxy for
 the quality of the embedding. Only once is the best AUC associated with the lowest KL, and the
@@ -412,23 +418,249 @@ would draw from those embeddings.
 Meanwhile for DBD, it doesn't seem like RMS scaling helps much or at least not with the empirical
 0.01 scaling factor.
 
-Visually, and looking at neighbor preservation, it doesn't seem like you lose anything by using RMS
-scaling and Nesterov momentum, you don't get a worse visualization or outliers, as long as you use
-early exaggeration. The only downside is if you don't like the look of the more converged t-SNE
-result, but then you're saying you don't really like what optimizing the KL divergence gives you.
-In which case you can just stop optimizing early: in all the datasets here, 500 iterations of
-Nesterov + RMS scaling + early exaggeration beats the KL divergences of the DBD results after
-1000 iterations.
+## Settings for Early Exaggeration
 
-Here's an example with `Mammoth`, which to my eyes gave the biggest difference in embedding between
-the two optimizers:
+This Nesterov + RMS scaling + early exaggeration is so close to greatness. But the Fashion-MNIST
+results are a fly in the ointment. Can we fix it? Often when clusters get broken up, the rot has
+set in during the early exaggeration phase. And because the Lambert paper advocates turning off
+early exaggeration with Nesterov and RMS scaling, we can't look to it for guidance on settings. But
+that means there is perhaps some low-hanging fruit to be had by tweaking the early exaggeration
+settings. Given how quickly the Nesterov optimizer converges, I'd propose the following ideas:
 
-[![Mammoth maps after 1,000 iterations of raw DBD (left) and 500 iterations of RMS Nesterov (right).](figures/gradient-scaling/mammoth-500-vs-1000.png)](figures/gradient-scaling/mammoth-500-vs-1000.png)
+- Maybe you need to use a lower learning rate (that's what the openTSNE learning rate does).
+- Maybe you need to use a lower momentum.
+- Maybe you need to do early exaggeration for a shorter number of iterations: I've noticed that in
+  some cases, too much time spent in early exaggeration can cause the cost function to start going
+  up which might well cause distortions in the embedding that may persist throughout the rest of
+  the optimization.
 
-Timings here are averages of two runs per optimizer using six threads, and you can see that the 
-Nesterov plot is much faster to compute but with a quality much closer to the DBD plot than the
-Nesterov examples for 1000 iterations shown in the Results section. But even at 500 iterations, the
-KL divergence is lower for Nesterov than DBD at this point in the optimization. For further speed
-improvements, you can also spend less time in the early exaggeration phase. On all six datasets, 
-Nesterov + RMS with `exaggeration_factor = 12`, `stop_lying_iter = 100` and `max_iter = 400`
-reached a lower KL divergence than any of the DBD runs at 1,000 iterations.
+## Early exaggeration settings for RMS-scaled Nesterov {#nesterov-ee-settings}
+
+These are the parameters I settled on. For this grid I'll look only at RMS-scaled Nesterov.
+
+| Parameter | During early exaggeration | After early exaggeration |
+|:----------|:--------------------------|:-------------------------|
+| Updates | First 100 or 250 | Remaining updates to 1,000 |
+| Exaggeration factor | 12 | 1 |
+| Learning rate ($\eta$) | 1 or 1/12 | 1 |
+| Momentum ($\mu$) | 0.995 or 0.9 | 0.995 |
+
+Below is how it would look with `smallvis` if you want to run it yourself. You can provide a
+callback to the optimizer `eta` and `mu` parameters to allow them to have a schedule. The
+`mom_switch_iter` and other momentum-related parameters in the top-level `smallvis` parameters are
+only for default DBD optimization, so if you provide a custom optimizer, those get ignored.
+
+```r
+# Compute the neighbors once and reuse them across settings.
+set.seed(42)
+nn <- rnndescent::rnnd_knn(X, k = 91, n_threads = 6)
+
+# These are the parameters for one of the eight settings.
+ee_updates <- 100
+ee_eta <- 1 / 12
+ee_mu <- 0.9
+
+set.seed(42)
+fit <- smallvis(
+  X,
+  neighbors = nn,
+  method = list("tsne", repulsion = "hybrid"),
+  scale = FALSE,
+  Y_init = "spca",
+  Y_init_sdev = 1,
+  perplexity = 30,
+  n_threads = 6,
+  exaggeration_factor = 12,
+  stop_lying_iter = ee_updates,
+  opt = list(
+    "nag",
+    eta = function(i) if (i <= ee_updates) ee_eta else 1,
+    mu = function(i) if (i <= ee_updates) ee_mu else 0.995,
+    scale_grad = 0.01
+  ),
+  max_iter = 1000,
+  tol = 0,
+  epoch_callback = FALSE,
+  ret_extra = TRUE
+)
+sum(fit$costs)
+```
+
+In the results I'm also not going to show the AUC values, and I'll round neighbor preservation to
+the nearest whole percentage point. Bold values include ties at the precision shown.
+
+Maps are aligned to the [raw DBD maps with early exaggeration](#results).
+
+For completeness, I'll show results for all six datasets. Fashion-MNIST and MNIST are the two where
+I'd look closely at the maps.
+
+### COIL-20 {#coil20-ee-settings}
+
+[![COIL-20 maps colored by object.](figures/gradient-scaling/coil20-ee.png)](figures/gradient-scaling/coil20-ee.png)
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | **0.378** | **76** |
+| 100 | 1 | 0.9 | 0.382 | **76** |
+| 100 | 1/12 | 0.995 | 0.390 | **76** |
+| 100 | 1/12 | 0.9 | 0.393 | 75 |
+| 250 | 1 | 0.995 | 0.380 | 75 |
+| 250 | 1 | 0.9 | 0.382 | 75 |
+| 250 | 1/12 | 0.995 | 0.382 | **76** |
+| 250 | 1/12 | 0.9 | 0.384 | 75 |
+
+### Tasic 2018 {#tasic2018pca100-ee-settings}
+
+[![Tasic 2018 maps colored by cell cluster.](figures/gradient-scaling/tasic2018pca100-ee.png)](figures/gradient-scaling/tasic2018pca100-ee.png)
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | 1.369 | **46** |
+| 100 | 1 | 0.9 | **1.364** | **46** |
+| 100 | 1/12 | 0.995 | 1.370 | **46** |
+| 100 | 1/12 | 0.9 | 1.372 | **46** |
+| 250 | 1 | 0.995 | 1.382 | **46** |
+| 250 | 1 | 0.9 | 1.366 | **46** |
+| 250 | 1/12 | 0.995 | 1.370 | **46** |
+| 250 | 1/12 | 0.9 | 1.370 | **46** |
+
+### Fashion-MNIST {#fashion-ee-settings}
+
+[![Fashion-MNIST maps colored by clothing class.](figures/gradient-scaling/fashion-ee.png)](figures/gradient-scaling/fashion-ee.png)
+
+Ok so we return to the scene of the crime. Do any of these maps hold up compared to the DBD results?
+Yes, some of them do. The results where we stop exaggerating at 100 iterations look very
+consistent, with one slight breakup of the sandal cluster for the learning rate 1, momentum 0.995
+result. With the longer exaggeration phase, a momentum of 0.9 seems necessary.
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | **2.270** | **32** |
+| 100 | 1 | 0.9 | 2.272 | **32** |
+| 100 | 1/12 | 0.995 | 2.276 | **32** |
+| 100 | 1/12 | 0.9 | 2.284 | **32** |
+| 250 | 1 | 0.995 | 2.288 | **32** |
+| 250 | 1 | 0.9 | 2.277 | **32** |
+| 250 | 1/12 | 0.995 | 2.282 | **32** |
+| 250 | 1/12 | 0.9 | 2.277 | **32** |
+
+### MNIST {#mnist-ee-settings}
+
+[![MNIST maps colored by digit.](figures/gradient-scaling/mnist-ee.png)](figures/gradient-scaling/mnist-ee.png)
+
+For MNIST, stopping early exaggeration at 100 iterations looks like a less solid choice than it is
+with Fashion-MNIST. In the top-right map (learning rate 1/12, momentum 0.9), the 4s and 9s mix.
+In that map and the one to its left (momentum 0.995), you can also see the yellow 5 cluster
+separating a small group of blue 8s from the rest.
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | 2.438 | **33** |
+| 100 | 1 | 0.9 | **2.429** | **33** |
+| 100 | 1/12 | 0.995 | 2.462 | **33** |
+| 100 | 1/12 | 0.9 | 2.465 | **33** |
+| 250 | 1 | 0.995 | 2.447 | **33** |
+| 250 | 1 | 0.9 | 2.436 | **33** |
+| 250 | 1/12 | 0.995 | 2.434 | **33** |
+| 250 | 1/12 | 0.9 | 2.437 | **33** |
+
+### Mammoth {#mammoth50k-ee-settings}
+
+[![Mammoth maps colored by cluster ID.](figures/gradient-scaling/mammoth50k-ee.png)](figures/gradient-scaling/mammoth50k-ee.png)
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | 0.608 | **80** |
+| 100 | 1 | 0.9 | **0.607** | **80** |
+| 100 | 1/12 | 0.995 | 0.613 | **80** |
+| 100 | 1/12 | 0.9 | 0.625 | **80** |
+| 250 | 1 | 0.995 | 0.624 | **80** |
+| 250 | 1 | 0.9 | 0.610 | **80** |
+| 250 | 1/12 | 0.995 | 0.613 | **80** |
+| 250 | 1/12 | 0.9 | 0.619 | **80** |
+
+### 20 Newsgroups {#ng20pacmap-ee-settings}
+
+[![20 Newsgroups maps colored by newsgroup.](figures/gradient-scaling/ng20pacmap-ee.png)](figures/gradient-scaling/ng20pacmap-ee.png)
+
+| EE updates | EE learning rate | EE momentum | KL | 30-NN (%) |
+|-----------:|-----------------:|------------:|---:|----------:|
+| 100 | 1 | 0.995 | 2.212 | **35** |
+| 100 | 1 | 0.9 | 2.164 | **35** |
+| 100 | 1/12 | 0.995 | 2.243 | **35** |
+| 100 | 1/12 | 0.9 | 2.186 | **35** |
+| 250 | 1 | 0.995 | 2.173 | **35** |
+| 250 | 1 | 0.9 | **2.158** | **35** |
+| 250 | 1/12 | 0.995 | 2.225 | **35** |
+| 250 | 1/12 | 0.9 | 2.165 | **35** |
+
+Having got to the end of all that, I think a safe choice during early exaggeration is to keep the
+learning rate at 1 (a lot of the broken up clusters are associated with the learning rate dropping
+to 1/12), reduce the momentum to 0.9 during early exaggeration, but to keep the full 250 iterations
+of exaggeration.
+
+## Bonus datasets
+
+But I want to be sure those suggestions hold up, so here are two other datasets with some fairly
+noticeable clusters, Kuzushiji-MNIST (70,000 examples) and Macosko 2015 with 100 PCs (44,808
+examples). Once again the [uwot UMAP examples](https://jlmelville.github.io/uwot/articles/umap-examples.html)
+can provide more details. The two settings I think are worth trying are exaggeration for 100
+iterations keeping the momentum at 0.995, and exaggeration for 250 iterations with the momentum
+dropped to 0.9 during that period. We'll also compare this output to the DBD results.
+
+### Kuzushiji-MNIST {#kuzushiji-ee-settings}
+
+[![Kuzushiji-MNIST maps colored by character class.](figures/gradient-scaling/kuzushiji-ee.png)](figures/gradient-scaling/kuzushiji-ee.png)
+
+| Optimizer | EE updates | Momentum during → after EE | KL | 30-NN (%) |
+|:----------|-----------:|:---------------------------|---:|----------:|
+| DBD (raw) | 250 | 0.5 → 0.8 | 2.627 | **34** |
+| Nesterov (RMS) | 100 | 0.995 → 0.995 | **2.295** | 33 |
+| Nesterov (RMS) | 250 | 0.9 → 0.995 | 2.301 | 33 |
+
+The purple class 4 cluster in the lower-middle of the map is cohesive in the DBD and the 250
+iteration early exaggeration result. So I consider that more evidence that the 250 exaggeration
+duration with the momentum at 0.9 is a good setting, although the KL divergence is not as low.
+
+### Macosko 2015 (100 PCs) {#macosko2015pca100-ee-settings}
+
+[![Macosko 2015 (100 PCs) maps colored by annotated cell type.](figures/gradient-scaling/macosko2015pca100-ee.png)](figures/gradient-scaling/macosko2015pca100-ee.png)
+
+| Optimizer | EE updates | Momentum during → after EE | KL | 30-NN (%) |
+|:----------|-----------:|:---------------------------|---:|----------:|
+| DBD (raw) | 250 | 0.5 → 0.8 | 4.004 | **17** |
+| Nesterov (RMS) | 100 | 0.995 → 0.995 | 3.872 | 16 |
+| Nesterov (RMS) | 250 | 0.9 → 0.995 | **3.840** | 16 |
+
+Neither Nesterov result is exactly like the DBD result, but the 250 iteration setting gives a map
+that looks closer and there doesn't seem to be a lot of egregious cluster-splitting.
+
+## Bonus conclusions
+
+Having looked at early exaggeration settings in detail, my recommendations for Nesterov with RMS
+scaling are:
+
+- do early exaggeration for 250 iterations.
+- drop the momentum to 0.9 during early exaggeration.
+- increase the momentum back to 0.995 after early exaggeration.
+- keep the learning rate at 1.
+
+At that point it's a very powerful recipe for generating good t-SNE embeddings. The only downside
+is if you don't like the look of the more converged t-SNE result. In that case, you can just stop
+optimizing early and get a DBD-like result in much fewer iterations. Here's an example with
+the Mammoth dataset, which to my eyes gave the biggest difference in embedding between the two
+optimizers in the Results section:
+
+[![Mammoth after 1,000 updates of raw DBD and 500 of RMS-scaled Nesterov.](figures/gradient-scaling/mammoth-500-vs-1000.png)](figures/gradient-scaling/mammoth-500-vs-1000.png)
+
+| Optimizer | Updates | KL | 30-NN (%) | Mean optimization time (s) |
+|:----------|--------:|---:|----------:|---------------------------:|
+| DBD | 1,000 | 0.985 | **79** | 30.5 |
+| Nesterov | 500 | **0.722** | **79** | **13.2** |
+
+Timings here are averages of two runs per optimizer using six threads. To my eye, the Nesterov map
+at 500 iterations looks closer to the DBD map than it does after 1,000 iterations with the same
+settings. You can see the 1,000-iteration map in the bottom row, second column of the
+[Mammoth early exaggeration results](#mammoth50k-ee-settings). Even at 500 iterations, Nesterov
+already has a lower KL divergence than DBD at 1,000, and it took less than half the optimization
+time.

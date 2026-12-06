@@ -102,8 +102,13 @@ test_that("openTSNE follows the active exaggeration while preserving momentum", 
       verbose = FALSE
     )
   }
-  fit <- get_fit(list("mom", mu = 0.6), eta = "openTSNE")
-  expect_equal(get_fit(list("mom", mu = 0.6, eta = "openTSNE"))$Y, fit$Y)
+  fit <- get_fit(list("mom", mu = 0.6, eta = "openTSNE"))
+  scheduled <- get_fit(list(
+    "mom",
+    mu = 0.6,
+    eta = function(i) nrow(X) / (4 * c(4, 4, 1, 2, 2)[i])
+  ))
+  expect_equal(scheduled$Y, fit$Y)
 
   current <- Y
   velocity <- 0
@@ -118,14 +123,70 @@ test_that("openTSNE follows the active exaggeration while preserving momentum", 
   }
   expect_equal(fit$Y, current, tolerance = 1e-12)
   expect_equal(
-    get_fit("dbd", "openTSNE", early = 1, late = 1)$Y,
-    get_fit("dbd", nrow(X) / 4, early = 1, late = 1)$Y
+    get_fit(list("dbd", eta = "openTSNE"), early = 1, late = 1)$Y,
+    get_fit(list("dbd", eta = nrow(X) / 4), early = 1, late = 1)$Y
   )
-  expect_equal(get_fit("dbd", "optsne")$Y, get_fit("dbd", nrow(X) / 4)$Y)
   expect_equal(
-    get_fit(list("mom", eta = 0.2), eta = "openTSNE")$Y,
-    get_fit(list("mom", eta = 0.2))$Y
+    get_fit(list("dbd", eta = "optsne"))$Y,
+    get_fit(list("dbd", eta = nrow(X) / 4))$Y
   )
+  expect_equal(get_fit("mom", eta = "openTSNE")$Y, get_fit("mom")$Y)
+  expect_error(get_fit(list("nag", eta = function(i) NA_real_)), "eta schedule")
+})
+
+test_that("top-level DBD settings apply only when opt is omitted", {
+  base <- list(
+    X = iris10,
+    Y_init = matrix(sin(1:20), 10),
+    perplexity = 4,
+    max_iter = 4,
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+  settings <- list(
+    eta = 0.1,
+    momentum = 0.1,
+    final_momentum = 0.3,
+    mom_switch_iter = 1L,
+    min_gain = 2
+  )
+  run <- function(args) do.call(smallvis, c(base, args))
+  expect_equal(run(settings), run(list(opt = c(list("dbd"), settings))))
+  for (name in c("dbd", "ndbd")) {
+    default <- run(list(opt = name))
+    expect_equal(run(c(list(opt = name), settings)), default)
+    expect_false(isTRUE(all.equal(
+      run(list(opt = c(list(name), settings))),
+      default
+    )))
+  }
+})
+
+test_that("an early end to exaggeration respects an explicit momentum switch", {
+  switches <- function(...) {
+    observed <- integer()
+    smallvis(
+      iris10,
+      Y_init = matrix(sin(1:20), 10),
+      perplexity = 4,
+      eta = 0.1,
+      max_iter = 8,
+      epoch = 1,
+      g2tol = Inf,
+      exaggeration_factor = 4,
+      stop_lying_iter = 5,
+      mom_switch_iter = 7,
+      verbose = FALSE,
+      ...,
+      epoch_callback = function(Y, iter, cost, cost_fn, opt) {
+        if (iter == 2) observed <<- opt$mom_switch_iter
+      }
+    )
+    observed
+  }
+  expect_equal(switches(), 4)
+  expect_equal(switches(opt = list("dbd", eta = 0.1, mom_switch_iter = 7)), 7)
+  expect_null(switches(opt = list("nag", eta = 0.1)))
 })
 
 test_that("current-gradient NAG matches lookahead at each gradient evaluation", {
@@ -160,6 +221,28 @@ test_that("current-gradient NAG matches lookahead at each gradient evaluation", 
       current <- step$Y
     }
   }
+})
+
+test_that("NAG changes the extrapolation coefficient without resetting its gap", {
+  schedule <- function(i) if (i <= 2L) 0.5 else 0.9
+  rate <- function(i) if (i <= 2L) 0.1 else 0.2
+  opt <- opt_create(list("nag", eta = rate, mu = schedule))
+  current <- position <- matrix(c(-1, 2), ncol = 1)
+  cost <- list(gr = function(cost, Y) {
+    cost$G <- Y
+    cost
+  })
+  for (i in 1:4) {
+    after_gradient <- current - rate(i) * current
+    velocity <- after_gradient - position
+    position <- after_gradient
+    step <- opt_step(opt, cost, current, i)
+    expect_equal(step$Y, position + schedule(i) * velocity)
+    current <- step$Y
+    opt <- step$opt
+  }
+  bad <- opt_create(list("nag", mu = function(i) c(0.5, 0.9)))
+  expect_error(opt_step(bad, cost, current, 1L), "one finite number")
 })
 
 test_that("line searches reject unmatched forces before input calibration", {

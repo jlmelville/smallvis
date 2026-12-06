@@ -1,5 +1,10 @@
 # smallvis 0.0.2.9001
 
+* Built-in optimizers with a learning rate accept a function of the update number for `eta`.
+  Nesterov (`"nag"`) also accepts a function for `mu`. Updates are numbered from 1.
+* When you supply `opt`, put all optimizer settings in that list. The top-level learning rate,
+  gains and momentum settings apply only when `opt` is omitted.
+
 * `eta = "openTSNE"` sets the t-SNE learning rate to `N / (4 * exaggeration)` and updates it when
   exaggeration changes.
 * All built-in gradient-only optimizers accept `scale_grad`. Use a positive number for the target

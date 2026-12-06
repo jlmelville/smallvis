@@ -131,7 +131,7 @@ this means that the cost function is very slightly increasing. This is
 probably a numerical precision issue rather than divergence occuring, so in
 this case, use the gradient norm to stop early.}
 
-\item{momentum}{Initial momentum value.}
+\item{momentum}{Initial momentum for the default delta-bar-delta optimizer.}
 
 \item{final_momentum}{Final momentum value. If
 \code{late_exaggeration_factor > 1}, then during late exaggeration, the
@@ -153,14 +153,16 @@ fixed rate. \code{"optsne"} fixes it at the number of observations divided
 by \code{exaggeration_factor}. \code{"openTSNE"} uses \eqn{N/(4\alpha)},
 where \eqn{N} is the number of observations and \eqn{\alpha} is the
 current exaggeration factor (1 outside exaggeration). The 4 accounts for
-the factor of 4 in the smallvis t-SNE gradient. Built-in optimizers with
-a learning rate also accept \code{"openTSNE"} here or in \code{opt}.
-An explicit \code{eta} in \code{opt} takes precedence.}
+the factor of 4 in the smallvis t-SNE gradient.}
 
 \item{min_gain}{Minimum gradient descent step size.}
 
-\item{opt}{Optional list specifying alternative minimization method. See
-"Alternative optimizers" section.}
+\item{opt}{Optional optimizer specification. When omitted, delta-bar-delta
+uses the top-level \code{eta}, \code{momentum}, \code{final_momentum},
+\code{mom_switch_iter} and \code{min_gain}. When supplying \code{opt},
+set optimizer parameters in the list, including for \code{"dbd"}.
+Omitted list entries use that optimizer's defaults. See "Alternative
+optimizers".}
 
 \item{exaggeration_factor}{Numerical value to multiply input probabilities
 by, during the early exaggeration phase. A value between
@@ -835,6 +837,12 @@ be used, by passing a list to the \code{opt} parameter. The first item
 is the name of the optimizer. Subsequent items should be named values of
 the parameters specific to that optimizer.
 
+For built-in gradient-only optimizers with a learning rate, \code{eta}
+in this list can be a number, \code{"openTSNE"}, or a function of the
+update number (starting at 1). The function must return one finite,
+non-negative learning rate. For example, \code{function(i) if (i <= 100)
+1/12 else 1} uses the lower rate for the first 100 updates.
+
 All built-in gradient-only optimizers accept \code{scale_grad} in this
 list. Its default, \code{FALSE}, uses the raw gradient. \code{TRUE} scales
 the gradient to unit root mean square (RMS). A positive number gives the
@@ -903,7 +911,10 @@ Optimizers and their parameters include:
   \item{\code{"nag"}} Nesterov momentum evaluated at the current coordinates.
   \itemize{
     \item{\code{eta}} Learning rate.
-    \item{\code{mu}} Momentum coefficient.
+    \item{\code{mu}} Momentum coefficient or a function of the update
+      number (starting at 1) returning one finite numeric coefficient.
+      For example, \code{function(i) if (i <= 250) 0.9 else 0.995}
+      changes momentum on update 251 and retains the accumulated momentum.
     \item{\code{first_step}} The default, \code{"long"}, applies the
       momentum coefficient from the start. For fixed momentum \eqn{\mu},
       the first displacement is \eqn{1 + \mu} times the gradient step,
