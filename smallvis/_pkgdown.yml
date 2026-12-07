@@ -75,6 +75,7 @@ articles:
       - articles/specd
       - articles/cg
       - articles/sgd
+      - articles/sgd-large
       - articles/gradient-scaling
       - articles/lexagg
       - articles/optsne

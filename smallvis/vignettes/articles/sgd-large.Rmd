@@ -1,0 +1,200 @@
+---
+title: "SGD optimizers for t-SNE on larger datasets"
+description: "Can momentum or Adam improve on delta-bar-delta without splitting up clusters?"
+---
+
+The [original SGD article](sgd.html) tried seven optimizers. Delta-bar-delta (DBD) was hard to
+beat, particularly on MNIST and Fashion-MNIST, where some of the alternatives split up clusters.
+That was with 6,000 examples from each dataset. What happens with all 70,000?
+
+The [gradient scaling article](gradient-scaling.html) gives us a reason to try again. Nesterov
+momentum with a scaled gradient could reach DBD's 1,000-iteration KL in about half as many
+updates. Do we need the Nesterov correction for that? And how does Adam fare if we scale its
+gradient too?
+
+## The comparison
+
+Each optimizer gets the same scaled PCA start and input affinities within a dataset. We use
+full-gradient t-SNE with hybrid tree/FFT repulsion, perplexity 30 and 250 updates of 12-fold early
+exaggeration (EE). We compare the maps at 1,000 updates first. DBD uses the raw gradient.
+Its momentum goes from 0.5 to 0.8 after exaggeration and its learning rate from $N/48$ to $N/4$,
+where $N$ is the number of points. These are the openTSNE rates in smallvis units.
+
+We compare settings on Fashion-MNIST, MNIST and Tasic 2018 (100 PCs), then see how they do on
+five more datasets. KL is the ordinary t-SNE objective reported by smallvis. Lower is better.
+30-NN is the percentage of the 30 input neighbors recovered in the map, calculated with quadra.
+There's one initialization per dataset. The maps are aligned to DBD and can be clicked to enlarge.
+
+## The heavy-ball family {#heavy-ball-family}
+
+Heavy ball adds momentum to the gradient step. Nesterov also corrects for the change between
+successive gradient steps. [Unified momentum](https://jlmelville.github.io/mize/articles/nesterov.html#unified-momentum)
+lets us choose how much of that correction to use. In smallvis, β = 0 gives heavy ball, β = 1
+gives Nesterov, and β = 0.5 uses half the correction.
+
+We'll use the Nesterov settings from the gradient scaling article for all three rules. Momentum
+starts at 0.9 and goes up to 0.995 after exaggeration. With raw gradients we use DBD's learning
+rate. With RMS scaling we set the root mean square of the gradient entries to 0.01 before each
+momentum update and use a learning rate of 1 throughout.
+
+The red points below are 532 Fashion sandals that formed a small island in the 500-update RMS
+Nesterov map. Here are the *same* sandals after 1,000 updates. The other sandals are yellow and
+the bags are blue. DBD is repeated on the left. The three momentum rules use the raw recipe on
+top and the RMS recipe underneath.
+
+[![The red Fashion sandals sit apart from the main sandal group with the raw momentum recipes. The RMS panels bring the same points back into the main group.](figures/sgd-large/momentum-scaling-fashion.png)](figures/sgd-large/momentum-scaling-fashion.png)
+
+For all three rules the RMS recipe brings the red sandals back into the main group. The raw recipe
+leaves them on a separate island above the other sandals. Judging by KL alone we'd have chosen raw
+Nesterov on Fashion (2.268 versus 2.277). This is why we'll keep RMS scaling for all three.
+
+### How much of the Nesterov correction helps? {#which-momentum-rule-would-you-use}
+
+The table gives KL at 1,000 updates, with the lowest value in each row in bold.
+
+| Dataset | DBD | Heavy ball | Unified | Nesterov |
+| :-- | --: | --: | --: | --: |
+| Fashion-MNIST | 2.564 | 2.287 | **2.259** | 2.277 |
+| MNIST | 2.775 | 2.462 | **2.420** | 2.436 |
+| Tasic 2018 | 1.551 | 1.381 | **1.355** | 1.366 |
+| Kuzushiji-MNIST | 2.627 | 2.308 | **2.282** | 2.301 |
+| Macosko 2015 | 4.004 | 3.849 | **3.827** | 3.840 |
+| Mammoth | 0.985 | 0.657 | **0.603** | 0.610 |
+| 20 Newsgroups | 2.284 | 2.165 | **2.156** | 2.158 |
+| COIL-20 | 0.393 | 0.385 | **0.379** | 0.382 |
+
+Heavy ball gets below DBD's KL on all eight datasets. Nesterov gets lower still on every one.
+But half the correction beats both endpoints on all eight, with the same rounded 30-NN overlap
+as Nesterov each time. We'll take β = 0.5 forward as an intermediate setting. There's little to
+suggest that exactly one half is special. In a separate check β = 0.25 finished a little lower
+on seven datasets, by at most 0.010 KL.
+
+## The Adam family {#adaptive-optimizers}
+
+Adam already adjusts the step separately for each coordinate using running averages of the
+gradient and its square. Why scale the gradient as well? Dividing every gradient by the same
+constant would largely cancel out in Adam's update. Scaling to RMS 1 at *each iteration* changes
+how much one gradient contributes to the running averages relative to the next.
+
+Nadam gives extra weight to the current gradient. Adan uses the change between successive
+gradients in both the direction and the size of its step. We used the authors'
+[Adan implementation](https://github.com/sail-sg/Adan/blob/2c65beaf400775753b155da4082c3819fea689b9/adan.py)
+and [Algorithm 1 in their paper](https://zhouchenlin.github.io/Publications/2024-TPAMI-Adan.pdf#page=5)
+as references. All three optimizers get the same eight settings on Fashion, MNIST and Tasic.
+
+| Setting | During exaggeration | After exaggeration |
+|:--|:--|:--|
+| Gradient supplied to the optimizer | Raw or scaled to RMS 1 | Same choice |
+| Learning rate (η) | 1 or 1/12 | 1 |
+| First-moment coefficient (β₁) | 0.98 or 0.90 | 0.98 |
+
+The squared-gradient coefficient is 0.99 throughout, Adan's gradient-difference coefficient is
+0.92, and weight decay is zero. The moments carry across the end of exaggeration. Adan and the
+β₁ schedule use experimental optimizer code outside the smallvis API.
+
+Here are the Tasic cells with η = 1 and β₁ = 0.98 throughout. Look at the turquoise group at the
+lower left. With raw gradients it's spread out in the Adam and Adan maps. With RMS Adam it
+pulls together, although neighbor overlap rounds to 46% in every panel.
+
+[![Tasic cells colored by cluster. The turquoise group in the lower left is more compact with RMS Adam than with raw Adam or Adan.](figures/sgd-large/tasic2018pca100-adaptive-fixed.png)](figures/sgd-large/tasic2018pca100-adaptive-fixed.png)
+
+Could we get the same improvement just by changing the settings during exaggeration? The table
+gives the lowest KL that each optimizer reached with each gradient, choosing from all four early
+rate and momentum combinations. DBD uses its usual settings. Bold marks the lowest KL per dataset.
+
+| Optimizer | Fashion-MNIST | MNIST | Tasic 2018 |
+| :-- | --: | --: | --: |
+| DBD (raw) | 2.564 | 2.775 | 1.551 |
+| Adam (raw) | 2.361 | 2.574 | 1.429 |
+| Adam (RMS) | **2.289** | **2.472** | **1.377** |
+| Nadam (raw) | 2.385 | 2.606 | 1.442 |
+| Nadam (RMS) | 2.337 | 2.528 | 1.405 |
+| Adan (raw) | 2.479 | 2.700 | 1.501 |
+| Adan (RMS) | 2.479 | 2.685 | 1.495 |
+
+For raw gradients, reducing the early learning rate helped all three methods on all three
+datasets at either β₁. Reducing β₁ alone was less reliable. On MNIST it helped raw Adam
+(2.844 to 2.764) and hurt raw Nadam (2.667 to 2.936) and raw Adan (2.851 to 2.918).
+
+RMS scaling lowered KL in all 12 schedule-matched comparisons for Adam, all 12 for Nadam and
+11 of 12 for Adan. The exception was Fashion Adan with the lower early rate and fixed β₁.
+On each dataset even the *highest* KL across the four RMS Adam settings was lower than the
+*lowest* for Nadam or Adan. All 24 Fashion fits kept the tracked sandals in the main group.
+That's a good case for taking RMS Adam forward.
+
+### Does Adam need a momentum schedule? {#adam-momentum-transfer}
+
+At η = 1, lowering Adam's early β₁ to 0.90 bought only 0.004–0.006 KL on the first three
+datasets. On the five others the KL preference was mixed. Kuzushiji gave a much better reason
+to use the schedule.
+
+[![The same 1,084 Kuzushiji class 3 characters are orange in each map. Only fixed-momentum Adam puts them on an island at the lower left.](figures/sgd-large/adam-transfer-kuzushiji.png)](figures/sgd-large/adam-transfer-kuzushiji.png)
+
+The orange points are the same 1,084 class 3 characters in each panel. With fixed β₁ they make
+an island at the lower left. With lower early β₁ they sit between the two pink class 3 groups,
+just as they do with DBD. KL barely moves (2.335 to 2.333) and both Adam fits recover 33% of
+neighbors. We'll use 0.90 during exaggeration and 0.98 afterwards. There is a cost on Macosko,
+where fixed β₁ gives 3.879 and the schedule gives 3.923.
+
+## The two family choices against DBD {#maps-at-1000-iterations}
+
+From left to right the maps show DBD, unified momentum at β = 0.5 and scheduled RMS Adam, all
+after 1,000 updates. In Fashion the tracked sandals are with the main group in all three. In
+MNIST the 4s and 9s are distinguishable, and the 8s form a group beside the 5s.
+
+[![Fashion, MNIST, Kuzushiji and Mammoth with DBD, unified momentum and scheduled RMS Adam at 1,000 updates.](figures/sgd-large/finalists-1.png)](figures/sgd-large/finalists-1.png)
+
+Mammoth gives me more pause. Look at the curved strands in the middle of the DBD map. You can
+follow the surface across adjacent strands. The gaps open up with unified momentum and Adam,
+even though both have lower KL and recover slightly more neighbors.
+
+[![Tasic, Macosko, 20 Newsgroups and COIL-20 with DBD, unified momentum and scheduled RMS Adam at 1,000 updates.](figures/sgd-large/finalists-2.png)](figures/sgd-large/finalists-2.png)
+
+COIL-20 is the one dataset where Adam beats unified momentum on both KL and neighbor overlap.
+For 20 Newsgroups, all three maps still have a mixture of classes in the middle. The lower KL
+there gives little reason on its own to prefer one map.
+
+Each cell gives KL / 30-NN. Bold marks the lowest KL and highest rounded overlap per dataset.
+
+| Dataset | DBD | Unified | Scheduled RMS Adam |
+| :-- | --: | --: | --: |
+| Fashion-MNIST | 2.564 / **33**% | **2.259** / 32% | 2.289 / 32% |
+| MNIST | 2.775 / **33**% | **2.420** / **33**% | 2.472 / **33**% |
+| Tasic 2018 | 1.551 / **46**% | **1.355** / **46**% | 1.377 / **46**% |
+| Kuzushiji-MNIST | 2.627 / **34**% | **2.282** / 33% | 2.333 / 33% |
+| Macosko 2015 | 4.004 / **17**% | **3.827** / 16% | 3.923 / 16% |
+| Mammoth | 0.985 / 79% | **0.603** / **80**% | 0.666 / **80**% |
+| 20 Newsgroups | 2.284 / **36**% | **2.156** / 35% | 2.162 / **36**% |
+| COIL-20 | 0.393 / 76% | 0.379 / 75% | **0.367** / **77**% |
+
+At 1,000 updates I'd start with unified momentum. It gives the lowest KL on seven of these
+eight datasets and keeps the Fashion sandals and Kuzushiji characters where DBD puts them.
+Scheduled RMS Adam also passes those two visual checks and finishes below DBD's KL on all eight.
+
+## How many iterations to match DBD?
+
+We recorded KL every 25 updates and took the first checkpoint after exaggeration at or below
+DBD's unrounded 1,000-update KL. The counts include the 250 exaggeration updates.
+
+[![At the DBD target the red sandal island is still detached with unified momentum. Scheduled RMS Adam keeps it with the other sandals. Both methods put the orange Kuzushiji characters between the pink groups.](figures/sgd-large/target-details.png)](figures/sgd-large/target-details.png)
+
+On Fashion, unified momentum passes DBD's target at 425 updates. Yet 520 of the 532 red sandals
+are still on the separate island. Only ten belong to the main group even at 500. Scheduled RMS
+Adam reaches its target at 500 with all 532 in the main group. On Kuzushiji both optimizers
+already place the orange characters between the pink groups when they reach the target.
+
+| Dataset | Unified updates | Scheduled RMS Adam updates |
+| :-- | --: | --: |
+| Fashion-MNIST | **425** | 500 |
+| MNIST | **400** | 475 |
+| Tasic 2018 | **425** | 500 |
+| Kuzushiji-MNIST | **400** | 475 |
+| Macosko 2015 | **425** | 650 |
+| Mammoth | **400** | 500 |
+| 20 Newsgroups | **425** | 525 |
+| COIL-20 | **475** | **475** |
+
+Scheduled Nesterov tied unified momentum on five datasets and took one more 25-update interval on
+the other three. About half the usual budget is a good time to inspect the map. On Fashion,
+stopping unified momentum by KL alone would have preserved the very split that its 1,000-update map
+resolves.
