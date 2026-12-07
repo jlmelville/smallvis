@@ -125,6 +125,18 @@ mmds_grad_cpp <- function(R, D, Y, eps, n_threads) {
     .Call(`_smallvis_mmds_grad_cpp`, R, D, Y, eps, n_threads)
 }
 
+ibumap_zufft_workspace_cpp <- function(a, b, gamma) {
+    .Call(`_smallvis_ibumap_zufft_workspace_cpp`, a, b, gamma)
+}
+
+ibumap_zufft_field_cpp <- function(workspace, Y, boxes, width, origin) {
+    .Call(`_smallvis_ibumap_zufft_field_cpp`, workspace, Y, boxes, width, origin)
+}
+
+ibumap_attraction_cpp <- function(p, tails, Y, period, due, epoch, alpha, a, b) {
+    .Call(`_smallvis_ibumap_attraction_cpp`, p, tails, Y, period, due, epoch, alpha, a, b)
+}
+
 mutual_workspace_cpp <- function(rebuild_interval) {
     .Call(`_smallvis_mutual_workspace_cpp`, rebuild_interval)
 }

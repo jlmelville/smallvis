@@ -20,6 +20,7 @@ reference:
   - title: Create embeddings
     contents:
       - smallvis
+      - ibumap
       - smallvis_rep
       - smallvis_perpstep
 

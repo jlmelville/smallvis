@@ -530,6 +530,50 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ibumap_zufft_workspace_cpp
+SEXP ibumap_zufft_workspace_cpp(double a, double b, double gamma);
+RcppExport SEXP _smallvis_ibumap_zufft_workspace_cpp(SEXP aSEXP, SEXP bSEXP, SEXP gammaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type gamma(gammaSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_zufft_workspace_cpp(a, b, gamma));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ibumap_zufft_field_cpp
+NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix& Y, int boxes, double width, double origin);
+RcppExport SEXP _smallvis_ibumap_zufft_field_cpp(SEXP workspaceSEXP, SEXP YSEXP, SEXP boxesSEXP, SEXP widthSEXP, SEXP originSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
+    Rcpp::traits::input_parameter< int >::type boxes(boxesSEXP);
+    Rcpp::traits::input_parameter< double >::type width(widthSEXP);
+    Rcpp::traits::input_parameter< double >::type origin(originSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_zufft_field_cpp(workspace, Y, boxes, width, origin));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ibumap_attraction_cpp
+List ibumap_attraction_cpp(const IntegerVector& p, const IntegerVector& tails, const NumericMatrix& Y, const NumericVector& period, NumericVector due, int epoch, double alpha, double a, double b);
+RcppExport SEXP _smallvis_ibumap_attraction_cpp(SEXP pSEXP, SEXP tailsSEXP, SEXP YSEXP, SEXP periodSEXP, SEXP dueSEXP, SEXP epochSEXP, SEXP alphaSEXP, SEXP aSEXP, SEXP bSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type tails(tailsSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type period(periodSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type due(dueSEXP);
+    Rcpp::traits::input_parameter< int >::type epoch(epochSEXP);
+    Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_attraction_cpp(p, tails, Y, period, due, epoch, alpha, a, b));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mutual_workspace_cpp
 SEXP mutual_workspace_cpp(int rebuild_interval);
 RcppExport SEXP _smallvis_mutual_workspace_cpp(SEXP rebuild_intervalSEXP) {
@@ -621,6 +665,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_tweight_cpp", (DL_FUNC) &_smallvis_tweight_cpp, 2},
     {"_smallvis_tsne_grad_cpp", (DL_FUNC) &_smallvis_tsne_grad_cpp, 5},
     {"_smallvis_mmds_grad_cpp", (DL_FUNC) &_smallvis_mmds_grad_cpp, 5},
+    {"_smallvis_ibumap_zufft_workspace_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_workspace_cpp, 3},
+    {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 5},
+    {"_smallvis_ibumap_attraction_cpp", (DL_FUNC) &_smallvis_ibumap_attraction_cpp, 9},
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 1},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 8},
