@@ -16,6 +16,23 @@ if (rounded) {
   variant <- "rounded_three_field"
   modes <- c("Cached Parseval", "Cached three-field normalization")
 }
+passes <- "--passes" %in% commandArgs(TRUE)
+if (passes) {
+  study <- "tsne-fft-passes"
+  modes <- c(
+    "Parseval with fused interpolation",
+    "Cached three-field with spectral scoring"
+  )
+}
+args <- commandArgs(TRUE)
+custom <- length(args) > 0 && args[1] == "--compare"
+if (custom) {
+  stopifnot(length(args) == 6L)
+  study <- args[2]
+  baseline <- args[3]
+  variant <- args[4]
+  modes <- args[5:6]
+}
 cols <- c(
   "#2673B4",
   "#E7851B",
@@ -32,10 +49,24 @@ names(cols) <- 0:9
 for (id in c("mnist", "fashion")) {
   out <- file.path("benchmarks", study, "cache", id)
   load_fit <- function(name) readRDS(file.path(out, paste0(name, "-final.rds")))
-  plain <- load_fit(baseline)
-  candidate <- load_fit(variant)
-  if (!three_field) {
-    stopifnot(identical(plain, load_fit("exact")))
+  if (passes) {
+    matched_fit <- function(build, method) {
+      path <- file.path("benchmarks", study, "cache", build)
+      file <- paste0(method, "-final.rds")
+      coords <- readRDS(file.path(path, build, id, file))
+      stopifnot(identical(
+        coords,
+        readRDS(file.path(path, "baseline", id, file))
+      ))
+      coords
+    }
+    plain <- matched_fit("fused", "parseval")
+    candidate <- matched_fit("spectral", "rounded_three_field")
+    dir.create(out, recursive = TRUE, showWarnings = FALSE)
+  } else {
+    plain <- load_fit(baseline)
+    candidate <- load_fit(variant)
+    if (!three_field && !custom) stopifnot(identical(plain, load_fit("exact")))
   }
   target <- read.csv(file.path(data_dir, "data", paste0(id, "-target.csv")))
   n <- nrow(plain)

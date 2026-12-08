@@ -17,7 +17,8 @@ for (dataset in c("mnist", "fashion")) {
     "P.rds"
   ))
   target <- input$neighbors$idx[, 1:15]
-  for (variant in c(baseline, other)) {
+  variants <- c(baseline, other, if (length(args) > 3L) args[-(1:3)])
+  for (variant in variants) {
     Y <- readRDS(file.path(out, paste0(variant, "-final.rds")))
     Z <- smallvis:::mutual_cauchy_cpp(Y, 0, TRUE, 4L)$Z
     kl <- sum(P@x * log(P@x)) +

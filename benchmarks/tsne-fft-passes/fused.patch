@@ -1,0 +1,105 @@
+--- a/smallvis/src/fft-zufft.cpp
++++ b/smallvis/src/fft-zufft.cpp
+@@ -181,6 +181,7 @@
+   std::array<bool, 2> ready{};
+   std::array<size_t, 2> requests{}, hits{};
+   DirectGrid grid;
++  std::array<std::vector<double>, 2> extra;
+   std::vector<double> real, kernel, squared_kernel, source, potential;
+   // Keep the largest grid seen during this FFT phase. A new shape always gets
+   // fresh layouts, weights and spectra, including when it fits the existing
+@@ -291,10 +292,35 @@
+     return buffer.data();
+   };
+
++  const bool fused = !ws->three_field && !mass_only && reuse;
++  std::array<double *, 3> fields{ws->real.data(), nullptr, nullptr};
++  if (fused) {
++    for (int axis = 0; axis < 2; ++axis) {
++      Workspace::ensure(ws->extra[axis], shape[0] * shape[1]);
++      fields[axis + 1] = ws->extra[axis].data();
++    }
++  }
+   double Z = 0;
+   if (!ws->three_field) {
+     const double *mass_kernel = spectrum(false);
+-    spread(ws->real.data(), nx, ny, grid, 0);
++    if (fused) {
++      for (double *f : fields)
++        std::fill_n(f, nx * ny, 0.0);
++      for (int i = 0; i < n; ++i) {
++        const double x = grid.xy[0][i], y = grid.xy[1][i];
++        for (int b = 0; b < 3; ++b) {
++          const int row = grid.starts[i] + b * nx;
++          for (int a = 0; a < 3; ++a) {
++            const double w = grid.weights[9 * i + 3 * b + a];
++            fields[0][row + a] += w;
++            fields[1][row + a] += w * x;
++            fields[2][row + a] += w * y;
++          }
++        }
++      }
++    } else {
++      spread(ws->real.data(), nx, ny, grid, 0);
++    }
+     forward(ws->source.data());
+     Z = normalization(parseval_mass(mass_kernel, ws->source.data(), nx, ny), n);
+     if (mass_only)
+@@ -302,12 +328,16 @@
+   }
+
+   // The squared kernel acts on the unit, x and y charges for the force.
+-  Workspace::ensure(ws->potential, n);
++  if (!fused)
++    Workspace::ensure(ws->potential, n);
+   NumericMatrix force = no_init_matrix(n, 2);
+   long double sum_a = 0;
+   const double *kernel_data = spectrum(true);
+   for (int field = 0; field < 3; ++field) {
+-    if (field != 0 || ws->three_field || !reuse) {
++    if (fused && field != 0) {
++      check(api->r2c(&real_layout, fields[field], &packed_layout,
++                     ws->source.data(), 2, axes, 1, 1, workers));
++    } else if (field != 0 || ws->three_field || !reuse) {
+       spread(ws->real.data(), nx, ny, grid, field);
+       forward(ws->source.data());
+     }
+@@ -322,8 +352,11 @@
+     // unpack x into the real grid for gathering.
+     check(api->c2c(&packed_layout, product, &packed_layout, product, 1, axes, 0,
+                    1, workers));
+-    check(api->c2r(&packed_layout, product, &real_layout, ws->real.data(), 1,
+-                   axes + 1, 0, 1, workers));
++    double *output = fused ? fields[field] : ws->real.data();
++    check(api->c2r(&packed_layout, product, &real_layout, output, 1, axes + 1,
++                   0, 1, workers));
++    if (fused)
++      continue;
+     gather(ws->real.data(), ws->potential.data(), nx, ny, grid);
+     if (field == 0) {
+       if (ws->three_field)
+@@ -337,6 +370,24 @@
+         force(i, field - 1) -= ws->potential[i];
+     }
+   }
++  if (fused) {
++    for (int i = 0; i < n; ++i) {
++      std::array<double, 3> value{};
++      for (int b = 0; b < 3; ++b) {
++        const int row = grid.starts[i] + b * nx;
++        for (int a = 0; a < 3; ++a) {
++          const double w = grid.weights[9 * i + 3 * b + a];
++          for (int f = 0; f < 3; ++f)
++            value[f] += w * fields[f][row + a];
++        }
++      }
++      const double mass = value[0] / (nx * ny);
++      for (int axis = 0; axis < 2; ++axis) {
++        force(i, axis) = grid.xy[axis][i] * mass;
++        force(i, axis) -= value[axis + 1] / (nx * ny);
++      }
++    }
++  }
+   if (ws->three_field) {
+     // Pair symmetry gives Z = sum(A) + 2 * sum_i y_i . R_i - n, where
+     // A is the squared-kernel unit field and R is the raw repulsive force.

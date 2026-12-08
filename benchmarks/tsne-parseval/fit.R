@@ -23,6 +23,10 @@ input_dir <- file.path("benchmarks/tsne-parseval/cache", dataset)
 out <- if (length(args) >= 4L) file.path(args[4], dataset) else input_dir
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 input <- readRDS(file.path(input_dir, "inputs.rds"))
+if (length(args) >= 7L && args[7] != "pca") {
+  set.seed(as.integer(args[7]))
+  input$init <- matrix(rnorm(length(input$init), sd = 1e-4), ncol = 2L)
+}
 method <- list("tsne", repulsion = "fft", fft_backend = "zufft")
 rounded <- variant %in% c("rounded64", "rounded_three_field")
 three_field <- variant %in% c("three_field", "rounded_three_field")
@@ -31,6 +35,11 @@ if (rounded) {
 }
 if (three_field) {
   method$fft_normalization <- "three-field"
+}
+if (length(args) >= 6L && args[6] != "default") {
+  stopifnot(variant %in% c("parseval", "rounded64"))
+  method$grid_interval <- as.numeric(args[6])
+  variant <- paste0(if (rounded) "rounded-", "grid-", method$grid_interval)
 }
 # Retain the fit's workspace to read counters after timing. Only the exact-width
 # control overrides the public grid policy.
@@ -66,13 +75,13 @@ fit <- smallvis(
   scale = FALSE,
   method = method,
   perplexity = 15,
-  n_threads = 4L,
+  n_threads = if (length(args) >= 8L) as.integer(args[8]) else 4L,
   eta = "openTSNE",
   exaggeration_factor = 12,
   stop_lying_iter = 100L,
   mom_switch_iter = 100L,
   max_iter = 1000L,
-  epoch = 100L,
+  epoch = if (length(args) >= 5L) as.integer(args[5]) else 100L,
   min_cost = -Inf,
   tol = 0,
   epoch_callback = if (capture) callback else FALSE,
