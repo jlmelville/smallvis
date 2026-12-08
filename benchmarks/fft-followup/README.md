@@ -1,6 +1,6 @@
 # FFT grid, cache and threading benchmarks
 
-The [standalone report](REPORT.md) contains the methods, numerical results and conclusions for a reader without the benchmark inputs. The programs here are developer benchmarks for the smallvis R package. Run them from the repository root.
+Run these developer benchmarks from the repository root.
 
 ## Inputs and builds
 
@@ -35,4 +35,4 @@ Rscript --vanilla benchmarks/fft-followup/tsne-fits.R "$baseline" "$production" 
 Rscript --vanilla benchmarks/tsne-kernel-cache/plot.R --compare fft-followup/cache/pca grid-1.25 rounded-grid-1.25 "Interval 1.25 · unrounded" "Interval 1.25 · rounded cache"
 ```
 
-The factorial writes one row per method, start and dataset to `fits.csv` and `quality.csv`. The t-SNE scaling runs compare full frozen gradients with the one-worker reference, then check full-fit coordinates against the corresponding baseline fit. The boundary sweep compares compact layouts across builds and workers and checks every force and normalizer against the baseline. The ibUMAP fits compare all final coordinates with the saved single-worker outputs. The stage benchmark times FFT fields on the update-100 layout and scheduled attraction on its corresponding edge calendar. Attraction timing includes a private copy of the calendar on every call. The stretch replay changes one source point on the final single-bin layout and recomputes direct reference rows for each modified input. The CSVs accompanying this report contain summary measurements. Coordinates, plotted maps and individual fit files live under the ignored `cache/` directory.
+The factorial writes one row per method, start and dataset to `fits.csv` and `quality.csv`. The t-SNE scaling runs compare full frozen gradients with the one-worker reference, then check full-fit coordinates against the corresponding baseline fit. The boundary sweep compares compact layouts across builds and workers and checks every force and normalizer against the baseline. The ibUMAP fits compare all final coordinates with the saved single-worker outputs. The stage benchmark times FFT fields on the update-100 layout and scheduled attraction on its corresponding edge calendar. Attraction timing includes a private copy of the calendar on every call. The stretch replay changes one source point on the final single-bin layout and recomputes direct reference rows for each modified input.

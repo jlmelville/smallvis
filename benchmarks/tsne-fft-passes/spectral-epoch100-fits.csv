@@ -1,9 +1,0 @@
-dataset,build,pair,method,epoch,seconds,peak_MiB,kl
-mnist,baseline,1,rounded_three_field,100,21.02,1293.84375,2.98324655716517
-mnist,spectral,1,rounded_three_field,100,21.731,1149.375,2.98324655716726
-fashion,spectral,1,rounded_three_field,100,22.616,1119.0625,2.83187210147796
-fashion,baseline,1,rounded_three_field,100,22.834,1221.203125,2.83187210147942
-fashion,baseline,2,rounded_three_field,100,22.646,1195.75,2.83187210147942
-fashion,spectral,2,rounded_three_field,100,22.006,1179.46875,2.83187210147796
-mnist,spectral,2,rounded_three_field,100,22.483,1255.703125,2.98324655716726
-mnist,baseline,2,rounded_three_field,100,22.744,1197.140625,2.98324655716517

@@ -1,5 +1,0 @@
-"dataset","variant","direct_kl","overlap15"
-"mnist","rounded64",2.98068526806785,0.354548571428571
-"mnist","rounded_three_field",2.98070789918458,0.35434380952381
-"fashion","rounded64",2.82916154443486,0.332660952380953
-"fashion","rounded_three_field",2.8295499455097,0.332640952380952

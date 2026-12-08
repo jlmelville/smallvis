@@ -10,3 +10,10 @@ Rplots.pdf
 /*.tar.gz
 /smallvis/check/
 /smallvis/docs/
+
+# Local plans, experiment notes, and generated benchmark results
+/plans/
+/experiments/
+/EXECPLAN*.md
+/benchmarks/**/REPORT.md
+/benchmarks/**/*.csv

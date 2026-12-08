@@ -81,7 +81,7 @@ The field sums `K(s) * (y_i - y_j)` with `s` the squared distance and
 evaluator bins mass and the two coordinate moments, convolves them on a doubled square grid, and
 gathers all three from each point's bin. Repulsive displacements are clipped in norm at `4 * alpha`.
 Both forces use the pre-update coordinates. The learning rate changes after each update, so
-epochs zero and one both use the initial rate.
+epochs zero and one both use the initial rate. [Method and equations][]
 
 Layout time starts with the pruned graph and coordinates in memory and includes each optimizer's
 setup, including calendar construction. Python entry points are warmed on six points. All
@@ -135,12 +135,6 @@ The table gives the error bounds for each comparison.
 | Attraction and per-head weight | 3e-7 and 5e-7 absolute | Upstream stores float32 results |
 | Raw p=1 FFT vs. upstream p=1 | 1e-5 absolute per component | Float32 transforms and subtraction of first moments |
 | All six successive layouts vs. production | 1e-4 absolute per coordinate | Roundoff accumulates through six nonlinear updates with clipping and damping |
-
-At the initial coordinates the FFT-to-direct relative field error (Frobenius norm) is 9.06%.
-Against upstream at the same snapshots, the largest FFT component difference measured across both
-schedules was 3.70e-6. Both smallvis FFT paths use doubles and upstream uses single-precision FFTW.
-Binning is piecewise constant, so a small coordinate change can also change bin membership later.
-The tolerances apply to these small fixtures. [Method and equations][]
 
 [Upstream dataset preparation]: https://github.com/Bachery/ibUMAP/tree/v0.1.0/scripts/datasets/image_benchmarks
 [v0.2.0 schedule definitions]: https://github.com/Bachery/ibUMAP/blob/v0.2.0/src/ibumap/_repulsion_schedule.py
