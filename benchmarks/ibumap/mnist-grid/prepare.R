@@ -1,13 +1,21 @@
 # Run from the repository root.
-out <- "benchmarks/ibumap/cache/mnist-grid"
+fashion <- "--fashion" %in% commandArgs(TRUE)
+dataset <- if (fashion) "fashion" else "mnist"
+out <- file.path("benchmarks/ibumap/cache", paste0(dataset, "-grid"))
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 data_dir <- Sys.getenv("MNIST_DATA_DIR", "~/dev/datasets")
-source_file <- file.path(data_dir, "r/mnist-snedata-0.0.0.9004.rds")
-mnist <- readRDS(source_file)
-pixels <- mnist$payload$data
-meta <- mnist$payload$meta
+source_name <- if (fashion) "fashion-mnist" else "mnist"
+source_file <- file.path(
+  data_dir,
+  "r",
+  paste0(source_name, "-snedata-0.0.0.9004.rds")
+)
+cache <- readRDS(source_file)
+payload <- if (fashion) cache$fashion else cache$payload
+pixels <- payload$data
+meta <- payload$meta
 n <- nrow(pixels)
-target <- read.csv(file.path(data_dir, "data/mnist-target.csv"))
+target <- read.csv(file.path(data_dir, "data", paste0(dataset, "-target.csv")))
 stopifnot(
   identical(dim(pixels), c(70000L, 784L)),
   nrow(meta) == n,
@@ -15,7 +23,7 @@ stopifnot(
   identical(as.character(meta$label), as.character(target$class))
 )
 read_nn <- function(kind) {
-  file <- paste0("mnist.16.euclidean.exact.torchknn.", kind, ".csv")
+  file <- paste0(dataset, ".16.euclidean.exact.torchknn.", kind, ".csv")
   as.matrix(data.table::fread(file.path(data_dir, "nn", file), header = FALSE))
 }
 idx <- read_nn("idx") + 1L
@@ -29,12 +37,15 @@ stopifnot(
   all(dist[, -1] >= dist[, -16])
 )
 storage.mode(idx) <- "integer"
+self_corrected <- sum(dist[, 1] != 0)
 dist[, 1] <- 0
 set.seed(42)
 audit <- sample.int(n, 128)
 for (j in c(2, 9, 15, 16)) {
   actual <- sqrt(rowSums((pixels[audit, ] - pixels[idx[audit, j], ])^2))
-  stopifnot(max(abs(actual - dist[audit, j])) < 0.01)
+  # The cached float32 distances can lose precision on close Fashion-MNIST neighbors.
+  tolerance <- if (fashion) 0.01 + 2e-5 * actual else 0.01
+  stopifnot(all(abs(actual - dist[audit, j]) < tolerance))
 }
 graph_start <- uwot::umap(
   NULL,
@@ -70,7 +81,8 @@ saveRDS(
     targets = targets,
     pairs = pairs,
     pixel_distance = pixel_distance,
-    source_digest = mnist$data_digest
+    source_digest = cache$data_digest,
+    self_corrected = self_corrected
   ),
   file.path(out, "inputs.rds")
 )

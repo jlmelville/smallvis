@@ -1,7 +1,9 @@
 # Run from the repository root with the experimental build on R_LIBS.
 library(smallvis)
 stopifnot(requireNamespace("zufft", quietly = TRUE))
-out <- "benchmarks/ibumap/cache/mnist-grid"
+fashion <- "--fashion" %in% commandArgs(TRUE)
+dataset <- if (fashion) "fashion" else "mnist"
+out <- file.path("benchmarks/ibumap/cache", paste0(dataset, "-grid"))
 curve_a <- 1.57694346046584
 curve_b <- 0.8950608779639974
 new_workspace <- function() {
@@ -64,8 +66,15 @@ capture_trajectory <- function() {
     mesh <<- c(boxes = grid$nodes[1], width = parent.frame()$width)
     smallvis:::fft_grid_convolver(grid, ...)
   }
+  observe_native <- function(workspace, Y, boxes, width, origin, bilinear) {
+    mesh <<- c(boxes = boxes, width = width)
+    native(workspace, Y, boxes, width, origin, bilinear)
+  }
   environment(observed_fft) <- list2env(
-    list(fft_grid_convolver = observe_grid),
+    list(
+      fft_grid_convolver = observe_grid,
+      ibumap_zufft_field_cpp = observe_native
+    ),
     parent = environment(observed_fft)
   )
   capture <- function(Y, ...) {
@@ -87,10 +96,11 @@ capture_trajectory <- function() {
     )
     raw
   }
-  result <- with_field(capture)(input$graph, input$init, fft_backend = "stats")
+  backend <- if (fashion) "zufft" else "stats"
+  result <- with_field(capture)(input$graph, input$init, fft_backend = backend)
   frames[[201]] <- result
   saved <- "benchmarks/ibumap/cache/local-mnist/embedding.rds"
-  if (file.exists(saved)) {
+  if (!fashion && file.exists(saved)) {
     previous <- as.matrix(readRDS(saved)[c("x", "y")])
     stopifnot(max(abs(previous - result)) == 0)
     message(
@@ -117,6 +127,9 @@ design <- data.frame(
   boxes = c(162L, 162L, 81L, 81L)
 )
 design$id <- paste(design$method, design$boxes, sep = "-")
+if (fashion) {
+  design <- design[design$id %in% c("single-162", "bilinear-81"), ]
+}
 targets <- input$targets
 wt <- 5 *
   smallvis:::ibumap_graph(input$graph, 200L)$degree[targets] /
@@ -162,9 +175,9 @@ for (epoch in stages) {
       displacement_error = err
     )
   }
-  # Each method occupies each timing position twice. Same warm spectrum per block.
+  # Rotate timing positions and reverse the order halfway through.
   for (block in 1:8) {
-    order <- ((0:3 + block - 1L) %% 4L) + 1L
+    order <- ((seq_len(nrow(design)) + block - 2L) %% nrow(design)) + 1L
     if (block > 4L) {
       order <- rev(order)
     }
@@ -191,26 +204,33 @@ write.csv(errors, file.path(out, "field-errors.csv"), row.names = FALSE)
 write.csv(timings, file.path(out, "field-times.csv"), row.names = FALSE)
 benchmark <- merge(errors, aggregate(field_ms ~ epoch + id, timings, median))
 print(benchmark)
-control <- benchmark[benchmark$id == "single-162", ]
-qualified <- vapply(
-  design$id,
-  function(id) {
-    v <- benchmark[benchmark$id == id, ]
-    all(
-      v$displacement_error <=
-        control$displacement_error[match(v$epoch, control$epoch)]
-    )
-  },
-  logical(1)
-)
-medians <- tapply(timings$field_ms, timings$id, median)
-pass <- names(qualified)[qualified]
-winner <- pass[which.min(medians[pass])]
-message("Selected ", winner, " for paired full fits.")
+if (fashion) {
+  fit_ids <- design$id
+} else {
+  control <- benchmark[benchmark$id == "single-162", ]
+  qualified <- vapply(
+    design$id,
+    function(id) {
+      v <- benchmark[benchmark$id == id, ]
+      all(
+        v$displacement_error <=
+          control$displacement_error[match(v$epoch, control$epoch)]
+      )
+    },
+    logical(1)
+  )
+  medians <- tapply(timings$field_ms, timings$id, median)
+  pass <- names(qualified)[qualified]
+  winner <- pass[which.min(medians[pass])]
+  message("Selected ", winner, " for paired full fits.")
+  if (!replay_only) {
+    writeLines(winner, file.path(out, "winner.txt"))
+  }
+  fit_ids <- unique(c("single-162", winner))
+}
 if (replay_only) {
   quit()
 }
-writeLines(winner, file.path(out, "winner.txt"))
 
 fit_variant <- function(id) {
   if (id %in% c("single-162", "bilinear-81")) {
@@ -225,10 +245,15 @@ fit_variant <- function(id) {
 }
 # Warm the evaluator and keep trajectory capture, scoring, and plots outside fit timing.
 plain <- smallvis::ibumap(input$graph, input$init, fft_backend = "zufft")
+if (fashion) {
+  stopifnot(identical(plain, frames[["200"]]))
+  invisible(fit_variant("bilinear-81"))
+}
 fits <- list()
 results <- list()
-for (block in 1:4) {
-  ids <- unique(c("single-162", winner))
+blocks <- if (fashion) 8L else 4L
+for (block in seq_len(blocks)) {
+  ids <- fit_ids
   if (block %% 2L == 0L) {
     ids <- rev(ids)
   }

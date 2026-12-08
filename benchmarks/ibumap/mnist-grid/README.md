@@ -39,3 +39,21 @@ Rscript --vanilla benchmarks/ibumap/mnist-grid/plot.R
 The scripts write the graph, start, row metadata, reference targets and pairs, all 201 coordinate frames, epoch diagnostics, raw and clipped errors, individual timing blocks, final coordinates, and plots to the ignored directory `benchmarks/ibumap/cache/mnist-grid/`. Run `compare.R --replay` to repeat the four frozen-coordinate comparisons from the saved trajectory.
 
 To use the bilinear configuration in a fit, call `smallvis::ibumap(graph, init, fft_backend = "zufft-bilinear")`. The evaluator halves the adaptive box count per axis at each epoch, rounding down for odd counts. The public default and `fft_backend = "zufft"` both use single-bin interpolation.
+
+### Fashion-MNIST
+
+Pass `--fashion` to each of `prepare.R`, `compare.R`, and `plot.R` to repeat the two public zufft fits on the 70,000 saved Fashion-MNIST images. Outputs go to `benchmarks/ibumap/cache/fashion-grid/`. Both fits use the same saved 15-neighbor fuzzy graph, seed-42 spectral start, constant repulsion schedule, and 200 epochs. Preparation verifies the labels and sampled pixel distances. After checking the first neighbor index for every image, it sets the 12,145 nonzero cached self-distances to zero in memory.
+
+| Layout | Median fit seconds (range) | Warm field, ms | Input neighbor overlap@15 | Pair-distance Spearman |
+| --- | ---: | ---: | ---: | ---: |
+| Single-bin 162 | 3.499 (3.451–3.639) | 3.58 | 12.9232% | 0.61223 |
+| Bilinear 81 | 3.323 (3.303–3.419) | 3.17 | 12.9227% | 0.60981 |
+
+All eight alternating-order timing pairs favored bilinear, with a median paired saving of 0.171 seconds. Each fit uses one worker and a fresh optimizer workspace. Scores use one shared start, all rows for overlap, and 100,000 shared image pairs for Spearman.
+
+| Completed updates on the single-bin zufft trajectory | 0 | 10 | 100 | 199 |
+| --- | ---: | ---: | ---: | ---: |
+| Single-bin displacement error | 7.87% | 40.66% | 40.28% | 19.36% |
+| Bilinear displacement error | 1.67% | 8.09% | 7.02% | 4.40% |
+
+At each checkpoint both evaluators receive the same coordinates. The reference sums over every source image for 256 fixed target rows, then applies the same degree weight, learning rate, and displacement clip. The two full fits used 162 and 81 boxes per axis throughout. Repeated fits reproduced each mode’s final coordinates exactly.
