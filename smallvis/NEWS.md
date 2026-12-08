@@ -1,6 +1,8 @@
 # smallvis 0.0.2.9001
 
 * `ibumap()` embeds a supplied fuzzy graph from fixed coordinates with the CPU ibUMAP optimizer.
+  Use `fft_backend = "zufft-bilinear"` for bilinear interpolation on half the adaptive
+  number of boxes per axis. The default uses single-bin interpolation.
 
 * Built-in optimizers with a learning rate accept a function of the update number for `eta`.
   Nesterov (`"nag"`) also accepts a function for `mu`. Updates are numbered from 1.

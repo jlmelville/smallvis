@@ -213,26 +213,15 @@ if (replay_only) {
 writeLines(winner, file.path(out, "winner.txt"))
 
 fit_variant <- function(id) {
-  variant <- design[match(id, design$id), ]
-  fft <- smallvis:::ibumap_fft
-  fixed_mesh <- function(workspace, Y, boxes, width, origin) {
-    # On this trajectory the default selects 162. Dividing the box count by
-    # two doubles the rounded physical width exactly (64 steps per octave).
-    stopifnot(boxes == 162L)
-    native(
-      workspace,
-      Y,
-      variant$boxes,
-      width * (162 / variant$boxes),
-      origin,
-      variant$method == "bilinear"
-    )
+  if (id %in% c("single-162", "bilinear-81")) {
+    backend <- if (id == "single-162") "zufft" else "zufft-bilinear"
+    return(smallvis::ibumap(input$graph, input$init, fft_backend = backend))
   }
-  environment(fft) <- list2env(
-    list(ibumap_zufft_field_cpp = fixed_mesh),
-    parent = environment(fft)
-  )
-  with_field(fft)(input$graph, input$init, fft_backend = "zufft")
+  variant <- design[match(id, design$id), ]
+  fixed_field <- function(Y, a, b, gamma, transform, workspace, ...) {
+    evaluate(Y, variant, workspace)
+  }
+  with_field(fixed_field)(input$graph, input$init, fft_backend = "zufft")
 }
 # Warm the evaluator and keep trajectory capture, scoring, and plots outside fit timing.
 plain <- smallvis::ibumap(input$graph, input$init, fft_backend = "zufft")

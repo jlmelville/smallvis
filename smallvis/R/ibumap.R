@@ -18,7 +18,7 @@
 #'   head (ibUMAP v0.1.0). `"event"` uses its count of positive entries due
 #'   this epoch (v0.2.0). Epoch 0 is purely repulsive for the constant
 #'   schedule and idle for event.
-#' @param repulsion `"fft"` uses the production one-bin-per-point mesh.
+#' @param repulsion `"fft"` evaluates the repulsive field on an adaptive mesh.
 #'   `"direct"` sums the same capped scalar kernel over all points, taking
 #'   quadratic time and linear working memory. Intended for small examples.
 #' @param a,b Positive UMAP curve parameters. Defaults correspond to
@@ -26,9 +26,13 @@
 #' @param learning_rate Initial learning rate.
 #' @param repulsion_strength Nonnegative repulsive kernel strength (gamma).
 #' @param negative_sample_rate Nonnegative repulsive weight multiplier.
-#' @param fft_backend FFT implementation, one of `"stats"`, `"fftwtools"` or
-#'   `"zufft"`. The latter two require the corresponding package. The zufft
-#'   path reuses a one-bin-per-point workspace and kernel spectra across epochs.
+#' @param fft_backend Evaluator used with `repulsion = "fft"`. The default
+#'   `"stats"`, `"fftwtools"`, and `"zufft"` assign each point to a single bin.
+#'   `"zufft-bilinear"` uses half the adaptive number of boxes per axis (rounded
+#'   down) at each epoch. It spreads and gathers with the same bilinear weights
+#'   on the four surrounding bin centers, clamping at the outer centers.
+#'   `"fftwtools"` requires the fftwtools package. Both zufft modes require
+#'   the zufft package and reuse their workspace and kernel spectra across epochs.
 #' @return An N-by-2 matrix of final coordinates in input observation order.
 #' @references Chen et al. (2026), *ibUMAP: Coherent and Scalable Field
 #'   Evaluation for UMAP Optimization*. <https://arxiv.org/abs/2610.01445v1>.
@@ -91,11 +95,25 @@ ibumap <- function(
   }
   state <- ibumap_graph(graph, n_epochs)
   field <- if (repulsion == "fft") {
+    modes <- c("stats", "fftwtools", "zufft", "zufft-bilinear")
+    if (
+      !is.character(fft_backend) ||
+        length(fft_backend) != 1L ||
+        !fft_backend %in% modes
+    ) {
+      stop("fft_backend must be one of ", paste(modes, collapse = ", "))
+    }
+    bilinear <- fft_backend == "zufft-bilinear"
+    if (bilinear) {
+      fft_backend <- "zufft"
+    }
     transform <- fft_settings(fft_backend, 1, 1L)$transform
     workspace <- if (fft_backend == "zufft") {
       ibumap_zufft_workspace_cpp(a, b, repulsion_strength)
     }
-    function(Y) ibumap_fft(Y, a, b, repulsion_strength, transform, workspace)
+    function(Y) {
+      ibumap_fft(Y, a, b, repulsion_strength, transform, workspace, bilinear)
+    }
   } else {
     function(Y) ibumap_direct(Y, a, b, repulsion_strength)
   }
@@ -186,7 +204,15 @@ ibumap_direct <- function(Y, a, b, gamma) {
   field
 }
 
-ibumap_fft <- function(Y, a, b, gamma, transform, workspace = NULL) {
+ibumap_fft <- function(
+  Y,
+  a,
+  b,
+  gamma,
+  transform,
+  workspace = NULL,
+  bilinear = FALSE
+) {
   n <- nrow(Y)
   limits <- range(Y)
   span <- diff(limits)
@@ -234,9 +260,19 @@ ibumap_fft <- function(Y, a, b, gamma, transform, workspace = NULL) {
   )
   estimate <- floor(min(sqrt(16 * n), max(sqrt(4 * n / log(n)), 100, span)))
   boxes <- allowed[min(findInterval(estimate, allowed) + 1L, length(allowed))]
+  if (bilinear) {
+    boxes <- boxes %/% 2L
+  }
   width <- 2^(ceiling(64 * log2(span / boxes)) / 64)
   if (!is.null(workspace)) {
-    return(ibumap_zufft_field_cpp(workspace, Y, boxes, width, limits[1L]))
+    return(ibumap_zufft_field_cpp(
+      workspace,
+      Y,
+      boxes,
+      width,
+      limits[1L],
+      bilinear
+    ))
   }
   cell <- pmin(floor((Y - limits[1L]) / width), boxes - 1L)
   # One unit charge per point, at the same bin for scatter and gather.

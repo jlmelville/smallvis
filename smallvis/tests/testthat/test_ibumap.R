@@ -84,6 +84,41 @@ test_that("zufft fields match production snapshots as the mesh changes", {
   }
 })
 
+test_that("zufft-bilinear halves the adaptive grid before computing its width", {
+  skip_if_not_installed("zufft")
+  n <- 3000L
+  g <- Matrix::sparseMatrix(
+    i = seq_len(n - 1L),
+    j = 2:n,
+    x = 1,
+    symmetric = TRUE
+  )
+  weight <- 0.02 * Matrix::colSums(g) / (2 * n)
+  workspace <- ibumap_zufft_workspace_cpp(
+    1.57694346046584,
+    0.8950608779639974,
+    1
+  )
+  # With the same points at two scales, the adaptive counts are 108 and 243.
+  for (span in c(8, 240)) {
+    Y <- cbind(seq(0, span, length.out = n), sin(seq_len(n))^2)
+    boxes <- if (span == 8) 54L else 121L
+    width <- 2^(ceiling(64 * log2(span / boxes)) / 64)
+    field <- ibumap_zufft_field_cpp(workspace, Y, boxes, width, 0, TRUE)
+    # The constant schedule's first update is repulsion only.
+    displacement <- field * weight
+    expect_lt(max(sqrt(rowSums(displacement^2))), 4)
+    result <- ibumap(
+      g,
+      Y,
+      n_epochs = 1,
+      negative_sample_rate = 0.02,
+      fft_backend = "zufft-bilinear"
+    )
+    expect_equal(result, Y + displacement, tolerance = 1e-13)
+  }
+})
+
 for (backend in c("stats", "zufft")) {
   test_that(
     paste(backend, "reproduces all six updates under both ibUMAP schedules"),

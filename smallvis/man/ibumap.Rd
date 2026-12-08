@@ -36,7 +36,7 @@ head (ibUMAP v0.1.0). \code{"event"} uses its count of positive entries due
 this epoch (v0.2.0). Epoch 0 is purely repulsive for the constant
 schedule and idle for event.}
 
-\item{repulsion}{\code{"fft"} uses the production one-bin-per-point mesh.
+\item{repulsion}{\code{"fft"} evaluates the repulsive field on an adaptive mesh.
 \code{"direct"} sums the same capped scalar kernel over all points, taking
 quadratic time and linear working memory. Intended for small examples.}
 
@@ -49,9 +49,13 @@ quadratic time and linear working memory. Intended for small examples.}
 
 \item{negative_sample_rate}{Nonnegative repulsive weight multiplier.}
 
-\item{fft_backend}{FFT implementation, one of \code{"stats"}, \code{"fftwtools"} or
-\code{"zufft"}. The latter two require the corresponding package. The zufft
-path reuses a one-bin-per-point workspace and kernel spectra across epochs.}
+\item{fft_backend}{Evaluator used with \code{repulsion = "fft"}. The default
+\code{"stats"}, \code{"fftwtools"}, and \code{"zufft"} assign each point to a single bin.
+\code{"zufft-bilinear"} uses half the adaptive number of boxes per axis (rounded
+down) at each epoch. It spreads and gathers with the same bilinear weights
+on the four surrounding bin centers, clamping at the outer centers.
+\code{"fftwtools"} requires the fftwtools package. Both zufft modes require
+the zufft package and reuse their workspace and kernel spectra across epochs.}
 }
 \value{
 An N-by-2 matrix of final coordinates in input observation order.

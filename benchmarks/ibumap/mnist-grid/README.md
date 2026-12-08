@@ -36,4 +36,6 @@ Rscript --vanilla benchmarks/ibumap/mnist-grid/compare.R
 Rscript --vanilla benchmarks/ibumap/mnist-grid/plot.R
 ```
 
-The scripts write the graph, start, row metadata, reference targets and pairs, all 201 coordinate frames, epoch diagnostics, raw and clipped errors, individual timing blocks, final coordinates, and plots to the ignored directory `benchmarks/ibumap/cache/mnist-grid/`. Run `compare.R --replay` to repeat the four frozen-coordinate comparisons from the saved trajectory. The experiment uses the internal native interpolation option. The public fit uses its usual single-bin evaluator.
+The scripts write the graph, start, row metadata, reference targets and pairs, all 201 coordinate frames, epoch diagnostics, raw and clipped errors, individual timing blocks, final coordinates, and plots to the ignored directory `benchmarks/ibumap/cache/mnist-grid/`. Run `compare.R --replay` to repeat the four frozen-coordinate comparisons from the saved trajectory.
+
+To use the bilinear configuration in a fit, call `smallvis::ibumap(graph, init, fft_backend = "zufft-bilinear")`. The evaluator halves the adaptive box count per axis at each epoch, rounding down for odd counts. The public default and `fft_backend = "zufft"` both use single-bin interpolation.
