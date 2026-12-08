@@ -302,6 +302,15 @@ test_that("fused zufft t-SNE refreshes its grid and preserves the Cauchy fields"
   }
 })
 
+test_that("large zufft layouts preserve point interpolation across workers", {
+  skip_if_not_installed("zufft")
+  i <- seq_len(49152L)
+  Y <- cbind(sin(i), cos(i / 2))
+  serial <- zufft_tsne_sums(1, 1L, TRUE)
+  parallel <- zufft_tsne_sums(1, 4L, TRUE)
+  expect_identical(parallel(Y), serial(Y))
+})
+
 test_that("zufft normalization counts packed frequencies on rectangular grids", {
   skip_if_not_installed("zufft")
   # These spans occupy 37 by 50 boxes, yielding a 225 by 300 real FFT.

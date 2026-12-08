@@ -1,5 +1,8 @@
 # smallvis 0.0.2.9001
 
+* Zufft t-SNE uses the requested workers for interpolation weights and field
+  gathers on layouts with at least 49,152 points.
+
 * `ibumap()` accepts `n_threads` for scheduled attraction and both zufft FFT
   modes. It uses one worker by default.
 

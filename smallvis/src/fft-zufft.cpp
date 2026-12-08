@@ -1,3 +1,4 @@
+#include "threads.h"
 #include "vendor/zufft.hpp"
 #include <Rcpp.h>
 #include <algorithm>
@@ -25,7 +26,7 @@ struct DirectGrid {
 
   Status prepare(const NumericMatrix &points, double interval,
                  const NumericVector &fast_boxes, const zufft_api &api,
-                 double cell_limit, int kernel_levels) {
+                 double cell_limit, int kernel_levels, int workers) {
     const int n = points.nrow();
     if (points.ncol() != 2 || n < 1 ||
         n > std::numeric_limits<int>::max() / 9 || !std::isfinite(interval) ||
@@ -84,25 +85,28 @@ struct DirectGrid {
     weights.resize(9 * n);
     for (auto &column : xy)
       column.resize(n);
-    for (int i = 0; i < n; ++i) {
-      double basis[2][3];
-      int start[2];
-      for (int axis = 0; axis < 2; ++axis) {
-        const double local = points(i, axis) - minimum[axis];
-        const double pos = position(local);
-        const int box = cell(pos, boxes);
-        const double u = 3 * (pos - box) - 1.5;
-        basis[axis][0] = u * (u - 1) / 2;
-        basis[axis][1] = 1 - u * u;
-        basis[axis][2] = u * (u + 1) / 2;
-        start[axis] = 3 * box;
-        xy[axis][i] = local - extent[axis] / 2;
+    const double *coordinates = points.begin();
+    smallvis::parallel_for(n, workers, [&](size_t begin, size_t end, size_t) {
+      for (size_t i = begin; i < end; ++i) {
+        double basis[2][3];
+        int start[2];
+        for (int axis = 0; axis < 2; ++axis) {
+          const double local = coordinates[axis * n + i] - minimum[axis];
+          const double pos = position(local);
+          const int box = cell(pos, boxes);
+          const double u = 3 * (pos - box) - 1.5;
+          basis[axis][0] = u * (u - 1) / 2;
+          basis[axis][1] = 1 - u * u;
+          basis[axis][2] = u * (u + 1) / 2;
+          start[axis] = 3 * box;
+          xy[axis][i] = local - extent[axis] / 2;
+        }
+        starts[i] = start[0] + side[0] * start[1];
+        for (int b = 0; b < 3; ++b)
+          for (int a = 0; a < 3; ++a)
+            weights[9 * i + 3 * b + a] = basis[0][a] * basis[1][b];
       }
-      starts[i] = start[0] + side[0] * start[1];
-      for (int b = 0; b < 3; ++b)
-        for (int a = 0; a < 3; ++a)
-          weights[9 * i + 3 * b + a] = basis[0][a] * basis[1][b];
-    }
+    });
     return Status::ready;
   }
 };
@@ -137,16 +141,19 @@ void spread(double *out, int nx, int ny, const DirectGrid &grid, int field) {
 }
 
 void gather(const double *in, double *out, int nx, int ny,
-            const DirectGrid &grid) {
-  for (size_t i = 0; i < grid.starts.size(); ++i) {
-    double value = 0;
-    for (int b = 0; b < 3; ++b) {
-      const int offset = grid.starts[i] + b * nx;
-      for (int a = 0; a < 3; ++a)
-        value += grid.weights[9 * i + 3 * b + a] * in[offset + a];
-    }
-    out[i] = value / (nx * ny);
-  }
+            const DirectGrid &grid, int workers) {
+  smallvis::parallel_for(
+      grid.starts.size(), workers, [&](size_t begin, size_t end, size_t) {
+        for (size_t i = begin; i < end; ++i) {
+          double value = 0;
+          for (int b = 0; b < 3; ++b) {
+            const int offset = grid.starts[i] + b * nx;
+            for (int a = 0; a < 3; ++a)
+              value += grid.weights[9 * i + 3 * b + a] * in[offset + a];
+          }
+          out[i] = value / (nx * ny);
+        }
+      });
 }
 
 // With matching spread and gather weights, the summed potential is <u, K*u>.
@@ -227,10 +234,12 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
     stop("Invalid FFT settings");
   auto &grid = ws->grid;
   const int n = points.nrow();
+  // On smaller layouts, thread startup costs more than the point loops save.
+  const int point_workers = n >= 49152 ? workers : 1;
   constexpr double max_cells = 4000000;
   const double limit = hybrid ? std::min(max_cells, 14.0 * n) : max_cells;
   const auto status = grid.prepare(points, interval, fast_boxes, *api, limit,
-                                   ws->kernel_levels);
+                                   ws->kernel_levels, point_workers);
   if (status == DirectGrid::Status::too_large) {
     if (!hybrid)
       stop("FFT padded grid exceeds four million cells. Increase grid_interval "
@@ -324,7 +333,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
                    1, workers));
     check(api->c2r(&packed_layout, product, &real_layout, ws->real.data(), 1,
                    axes + 1, 0, 1, workers));
-    gather(ws->real.data(), ws->potential.data(), nx, ny, grid);
+    gather(ws->real.data(), ws->potential.data(), nx, ny, grid, point_workers);
     if (field == 0) {
       if (ws->three_field)
         for (int i = 0; i < n; ++i)
