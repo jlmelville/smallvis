@@ -29,13 +29,16 @@ int lower_center(double value, double origin, double width, int boxes,
 struct IBUMAPGrid {
   const zufft_api *api;
   const double a, b, gamma;
+  const int workers;
   std::vector<int> bins;
   std::vector<std::array<double, 4>> weights;
   std::vector<double> moments, frequency;
   std::deque<Kernel> kernels;
 
-  IBUMAPGrid(double a, double b, double gamma)
-      : api(zufft_api_get()), a(a), b(b), gamma(gamma) {
+  IBUMAPGrid(double a, double b, double gamma, int workers)
+      : api(zufft_api_get()), a(a), b(b), gamma(gamma), workers(workers) {
+    if (workers < 1)
+      stop("Invalid ibUMAP worker count");
     if (!api)
       stop("Incompatible zufft C interface (expected version 1)");
   }
@@ -76,7 +79,7 @@ struct IBUMAPGrid {
     Kernel entry{width, std::vector<double>(size)};
     const zufft_layout real{2, shape, nullptr}, packed{2, half, nullptr};
     check(api->r2c(&real, moments.data(), &packed, entry.spectrum.data(), 2,
-                   axes, 1, 1, 1));
+                   axes, 1, 1, workers));
     kernels.push_back(std::move(entry));
     return kernels.back().spectrum;
   }
@@ -84,8 +87,9 @@ struct IBUMAPGrid {
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP ibumap_zufft_workspace_cpp(double a, double b, double gamma) {
-  return XPtr<IBUMAPGrid>(new IBUMAPGrid(a, b, gamma), true);
+SEXP ibumap_zufft_workspace_cpp(double a, double b, double gamma,
+                                int workers = 1) {
+  return XPtr<IBUMAPGrid>(new IBUMAPGrid(a, b, gamma, workers), true);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -150,7 +154,8 @@ NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix &Y,
   // Batch the three 2D transforms, packing the contiguous x axis.
   const zufft_layout real{3, shape, nullptr}, packed{3, half, nullptr};
   double *freq = ws->frequency.data();
-  ws->check(ws->api->r2c(&real, mass, &packed, freq, 2, axes, 1, 1, 1));
+  ws->check(
+      ws->api->r2c(&real, mass, &packed, freq, 2, axes, 1, 1, ws->workers));
   for (int field = 0; field < 3; ++field) {
     double *source = freq + field * packed_size;
     for (size_t j = 0; j < packed_size; j += 2) {
@@ -160,9 +165,10 @@ NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix &Y,
     }
   }
   // Invert y in place before unpacking x. The product is no longer needed.
-  ws->check(ws->api->c2c(&packed, freq, &packed, freq, 1, axes, 0, 1, 1));
   ws->check(
-      ws->api->c2r(&packed, freq, &real, mass, 1, axes + 1, 0, 1.0 / cells, 1));
+      ws->api->c2c(&packed, freq, &packed, freq, 1, axes, 0, 1, ws->workers));
+  ws->check(ws->api->c2r(&packed, freq, &real, mass, 1, axes + 1, 0,
+                         1.0 / cells, ws->workers));
   NumericMatrix force = no_init_matrix(n, 2);
   if (bilinear) {
     for (int i = 0; i < n; ++i) {

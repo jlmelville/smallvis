@@ -194,3 +194,16 @@ test_that("ibUMAP prunes before degree weighting and clips attraction by axis", 
   expect_error(ibumap(Matrix::triu(g), Y), "symmetric")
   expect_error(ibumap(g, Y[, 1L]), "N-by-2")
 })
+
+test_that("ibUMAP worker counts preserve zufft fits and the event calendar", {
+  skip_if_not_installed("zufft")
+  f <- ib_fixture("event")
+  Y <- as.matrix(f$trace[f$trace$epoch == 0, c("x", "y")])
+  for (mode in c("zufft", "zufft-bilinear")) {
+    fit <- function(workers) {
+      ibumap(f$graph, Y, 6L, "event", fft_backend = mode, n_threads = workers)
+    }
+    expect_identical(fit(2L), fit(1L))
+  }
+  expect_error(ibumap(f$graph, Y, n_threads = 1.5), "n_threads")
+})

@@ -15,7 +15,8 @@ ibumap(
   learning_rate = 1,
   repulsion_strength = 1,
   negative_sample_rate = 5,
-  fft_backend = "stats"
+  fft_backend = "stats",
+  n_threads = 1L
 )
 }
 \arguments{
@@ -56,6 +57,9 @@ down) at each epoch. It spreads and gathers with the same bilinear weights
 on the four surrounding bin centers, clamping at the outer centers.
 \code{"fftwtools"} requires the fftwtools package. Both zufft modes require
 the zufft package and reuse their workspace and kernel spectra across epochs.}
+
+\item{n_threads}{Number of workers for scheduled attraction and zufft
+transforms. The default is one worker. Zero also selects one worker.}
 }
 \value{
 An N-by-2 matrix of final coordinates in input observation order.

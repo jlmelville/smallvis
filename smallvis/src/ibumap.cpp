@@ -1,3 +1,4 @@
+#include "threads.h"
 #include <Rcpp.h>
 #include <algorithm>
 #include <cmath>
@@ -10,28 +11,39 @@ using namespace Rcpp;
 List ibumap_attraction_cpp(const IntegerVector &p, const IntegerVector &tails,
                            const NumericMatrix &Y, const NumericVector &period,
                            NumericVector due, int epoch, double alpha, double a,
-                           double b) {
+                           double b, int workers = 1) {
+  if (workers < 1)
+    stop("Invalid ibUMAP worker count");
   const int n = Y.nrow();
   NumericMatrix displacement(n, 2);
   IntegerVector active(n);
-  for (int i = 0; i < n; ++i) {
-    for (int edge = p[i]; edge < p[i + 1]; ++edge) {
-      if (due[edge] > epoch) {
-        continue;
-      }
-      due[edge] += period[edge];
-      ++active[i];
-      const int j = tails[edge];
-      const double dx = Y(i, 0) - Y(j, 0);
-      const double dy = Y(i, 1) - Y(j, 1);
-      const double s = dx * dx + dy * dy;
-      if (s > 0) {
-        const double w = a * std::pow(s, b);
-        const double coeff = -2 * b * (w / s) / (1 + w);
-        displacement(i, 0) += alpha * std::clamp(coeff * dx, -4.0, 4.0);
-        displacement(i, 1) += alpha * std::clamp(coeff * dy, -4.0, 4.0);
+  const int *offset = p.begin(), *tail = tails.begin();
+  const double *x = Y.begin(), *y = x + n, *periods = period.begin();
+  double *next = due.begin(), *dx_out = displacement.begin(),
+         *dy_out = dx_out + n;
+  int *counts = active.begin();
+  // A head owns its output and its outgoing edges' calendar entries.
+  auto work = [&](size_t start, size_t end, size_t) {
+    for (size_t i = start; i < end; ++i) {
+      for (int edge = offset[i]; edge < offset[i + 1]; ++edge) {
+        if (next[edge] > epoch) {
+          continue;
+        }
+        next[edge] += periods[edge];
+        ++counts[i];
+        const int j = tail[edge];
+        const double dx = x[i] - x[j];
+        const double dy = y[i] - y[j];
+        const double s = dx * dx + dy * dy;
+        if (s > 0) {
+          const double w = a * std::pow(s, b);
+          const double coeff = -2 * b * (w / s) / (1 + w);
+          dx_out[i] += alpha * std::clamp(coeff * dx, -4.0, 4.0);
+          dy_out[i] += alpha * std::clamp(coeff * dy, -4.0, 4.0);
+        }
       }
     }
-  }
+  };
+  smallvis::parallel_for(n, workers, work);
   return List::create(_["displacement"] = displacement, _["active"] = active);
 }

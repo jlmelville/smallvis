@@ -33,6 +33,8 @@
 #'   on the four surrounding bin centers, clamping at the outer centers.
 #'   `"fftwtools"` requires the fftwtools package. Both zufft modes require
 #'   the zufft package and reuse their workspace and kernel spectra across epochs.
+#' @param n_threads Number of workers for scheduled attraction and zufft
+#'   transforms. The default is one worker. Zero also selects one worker.
 #' @return An N-by-2 matrix of final coordinates in input observation order.
 #' @references Chen et al. (2026), *ibUMAP: Coherent and Scalable Field
 #'   Evaluation for UMAP Optimization*. <https://arxiv.org/abs/2610.01445v1>.
@@ -53,10 +55,22 @@ ibumap <- function(
   learning_rate = 1,
   repulsion_strength = 1,
   negative_sample_rate = 5,
-  fft_backend = "stats"
+  fft_backend = "stats",
+  n_threads = 1L
 ) {
   schedule <- match.arg(repulsion_schedule)
   repulsion <- match.arg(repulsion)
+  if (
+    !is.numeric(n_threads) ||
+      length(n_threads) != 1L ||
+      !is.finite(n_threads) ||
+      n_threads < 0 ||
+      n_threads != trunc(n_threads) ||
+      n_threads > .Machine$integer.max
+  ) {
+    stop("n_threads must be a nonnegative integer")
+  }
+  workers <- max(1L, as.integer(n_threads))
   for (param in c(
     "n_epochs",
     "a",
@@ -107,9 +121,9 @@ ibumap <- function(
     if (bilinear) {
       fft_backend <- "zufft"
     }
-    transform <- fft_settings(fft_backend, 1, 1L)$transform
+    transform <- fft_settings(fft_backend, 1, workers)$transform
     workspace <- if (fft_backend == "zufft") {
-      ibumap_zufft_workspace_cpp(a, b, repulsion_strength)
+      ibumap_zufft_workspace_cpp(a, b, repulsion_strength, workers)
     }
     function(Y) {
       ibumap_fft(Y, a, b, repulsion_strength, transform, workspace, bilinear)
@@ -129,7 +143,8 @@ ibumap <- function(
       epoch,
       alpha,
       a,
-      b
+      b,
+      workers
     )
     degree <- if (schedule == "constant") state$degree else attraction$active
     weight <- negative_sample_rate * degree / (2 * n)

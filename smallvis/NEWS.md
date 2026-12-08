@@ -1,5 +1,8 @@
 # smallvis 0.0.2.9001
 
+* `ibumap()` accepts `n_threads` for scheduled attraction and both zufft FFT
+  modes. It uses one worker by default.
+
 * Zufft t-SNE accepts `fft_normalization = "three-field"` in the method list
   to derive its normalizer from the repulsive fields. The default is
   `"parseval"`. Either normalizer can use the rounded kernel cache.
