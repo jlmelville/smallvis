@@ -261,6 +261,21 @@ test_that("fused zufft t-SNE refreshes its grid and preserves the Cauchy fields"
   }
 })
 
+test_that("zufft normalization counts packed frequencies on rectangular grids", {
+  skip_if_not_installed("zufft")
+  # These spans occupy 37 by 50 boxes, yielding a 225 by 300 real FFT.
+  i <- 0:100
+  points <- cbind(36.5 * i / 100, 50 * ((37 * i) %% 101) / 100)
+  gather <- fft_settings("zufft", 1, 1L)$sums
+  native <- zufft_tsne_sums(1, 1L, TRUE)
+  for (Y in list(points, points[, 2:1])) {
+    ref <- gather(Y, mass_only = TRUE)$Z
+    Z <- native(Y, mass_only = TRUE)$Z
+    expect_lt(abs(Z - ref) / ref, 1e-13)
+    expect_identical(native(Y)$Z, Z)
+  }
+})
+
 test_that("hybrid t-SNE routes gradient and score on either side of 14 cells per point", {
   skip_if_not_installed("zufft")
   # Both line layouts occupy a 300 by 6 padded grid. Adding one point changes

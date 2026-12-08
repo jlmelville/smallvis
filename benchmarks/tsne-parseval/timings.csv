@@ -1,0 +1,17 @@
+"dataset","variant","run","seconds","kl"
+"fashion","gather",1,27.812,2.80486146561624
+"fashion","gather",2,27.487,2.80486146561624
+"fashion","gather",3,28.366,2.80486146561624
+"fashion","gather",4,27.686,2.80486146561624
+"fashion","parseval",1,25.166,2.80670420252472
+"fashion","parseval",2,25.157,2.80670420252472
+"fashion","parseval",3,25.495,2.80670420252472
+"fashion","parseval",4,25.235,2.80670420252472
+"mnist","gather",1,28.911,2.95860784426194
+"mnist","gather",2,28.675,2.95860784426194
+"mnist","gather",3,28.974,2.95860784426194
+"mnist","gather",4,29.762,2.95860784426194
+"mnist","parseval",1,26.405,2.9570332344692
+"mnist","parseval",2,25.973,2.9570332344692
+"mnist","parseval",3,25.441,2.9570332344692
+"mnist","parseval",4,26.367,2.9570332344692

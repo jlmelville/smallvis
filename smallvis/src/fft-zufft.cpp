@@ -140,6 +140,28 @@ void gather(const double *in, double *out, int nx, int ny,
   }
 }
 
+// With matching spread and gather weights, the summed potential is <u, K*u>.
+// Its spectrum sum is Re(K_hat) * |u_hat|^2 divided by the padded area.
+// zufft's unnormalized transforms store only half of the x axis.
+double parseval_mass(const double *kernel, const double *source, int nx,
+                     int ny) {
+  const int packed_x = nx / 2 + 1;
+  long double total = 0;
+  for (int y = 0; y < ny; ++y) {
+    auto term = [&](int x) {
+      const int i = 2 * (y * packed_x + x);
+      const double re = source[i], im = source[i + 1];
+      return kernel[i] * (re * re + im * im);
+    };
+    double interior = 0;
+    for (int x = 1; x < (nx + 1) / 2; ++x)
+      interior += term(x);
+    // DC and the even-length Nyquist column each occur once.
+    total += term(0) + 2 * interior + (nx % 2 == 0 ? term(nx / 2) : 0);
+  }
+  return static_cast<double>(total / (nx * ny));
+}
+
 struct Workspace {
   DirectGrid grid;
   std::vector<double> real, kernel, source, potential;
@@ -200,8 +222,6 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   Workspace::ensure(ws->real, shape[0] * shape[1]);
   Workspace::ensure(ws->kernel, spectrum_size);
   Workspace::ensure(ws->source, spectrum_size);
-  Workspace::ensure(ws->potential, n);
-  const bool save_unit = reuse && !mass_only;
   auto check = [&](int status) {
     if (status != ZUFFT_OK)
       stop("zufft: %s", api->message());
@@ -211,27 +231,33 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
                    1, 1, workers));
   };
 
-  // First gather the Cauchy mass. The squared kernel then acts on unit,
-  // x and y charges for the two components of the unnormalized force.
-  List result;
-  NumericMatrix force = no_init_matrix(mass_only ? 0 : n, 2);
-  for (int col = 0; col < (mass_only ? 1 : 4); ++col) {
-    if (col < 2) {
-      fill_kernel(ws->real.data(), nx, ny, grid.width, col == 1);
-      forward(ws->kernel.data());
-    }
-    if (!(save_unit && col == 1)) {
-      spread(ws->real.data(), nx, ny, grid, std::max(0, col - 1));
+  fill_kernel(ws->real.data(), nx, ny, grid.width, false);
+  forward(ws->kernel.data());
+  spread(ws->real.data(), nx, ny, grid, 0);
+  forward(ws->source.data());
+  const double Z =
+      parseval_mass(ws->kernel.data(), ws->source.data(), nx, ny) - n;
+  if (!(Z > 0) || !std::isfinite(Z))
+    stop("FFT could not estimate a positive normalization. Reduce "
+         "grid_interval.");
+  List result = List::create(_["Z"] = Z);
+  if (mass_only)
+    return result;
+
+  // The squared kernel acts on the unit, x and y charges for the force.
+  Workspace::ensure(ws->potential, n);
+  NumericMatrix force = no_init_matrix(n, 2);
+  fill_kernel(ws->real.data(), nx, ny, grid.width, true);
+  forward(ws->kernel.data());
+  for (int field = 0; field < 3; ++field) {
+    if (field != 0 || !reuse) {
+      spread(ws->real.data(), nx, ny, grid, field);
       forward(ws->source.data());
     }
-    // The mass kernel is used once. Overwrite it with the first product
-    // so the unit spectrum survives in source for the squared kernel.
-    double *product =
-        save_unit && col == 0 ? ws->kernel.data() : ws->source.data();
-    const double *source_data = ws->source.data();
+    double *product = ws->source.data();
     const double *kernel_data = ws->kernel.data();
     for (size_t i = 0; i < spectrum_size; i += 2) {
-      const double a = source_data[i], b = source_data[i + 1];
+      const double a = product[i], b = product[i + 1];
       const double c = kernel_data[i], d = kernel_data[i + 1];
       product[i] = a * c - b * d;
       product[i + 1] = a * d + b * c;
@@ -243,25 +269,15 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
     check(api->c2r(&packed_layout, product, &real_layout, ws->real.data(), 1,
                    axes + 1, 0, 1, workers));
     gather(ws->real.data(), ws->potential.data(), nx, ny, grid);
-    if (col == 0) {
-      long double mass = 0;
-      for (int i = 0; i < n; ++i)
-        mass += ws->potential[i];
-      const double Z = static_cast<double>(mass) - n;
-      if (!(Z > 0) || !std::isfinite(Z))
-        stop("FFT could not estimate a positive normalization. Reduce "
-             "grid_interval.");
-      result["Z"] = Z;
-    } else if (col == 1) {
+    if (field == 0) {
       for (int axis = 0; axis < 2; ++axis)
         for (int i = 0; i < n; ++i)
           force(i, axis) = grid.xy[axis][i] * ws->potential[i];
     } else {
       for (int i = 0; i < n; ++i)
-        force(i, col - 2) -= ws->potential[i];
+        force(i, field - 1) -= ws->potential[i];
     }
   }
-  if (!mass_only)
-    result["force"] = force;
+  result["force"] = force;
   return result;
 }
