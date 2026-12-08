@@ -288,11 +288,9 @@
 #'   spectrum in its existing FFT buffers. Set \code{FALSE} to disable reuse,
 #'   which can save memory on other FFT paths.}
 #'   \item{\code{fft_kernel_cache}}{For zufft t-SNE, set \code{TRUE} to
-#'   round the grid box width upward to one of 64 levels per octave and reuse
-#'   the Cauchy and squared-Cauchy kernel spectra while the rounded width and
-#'   both padded dimensions match. This can speed up fitting and change the
-#'   approximate gradient and final coordinates. The default, \code{FALSE},
-#'   uses the unrounded grid. Either grid supports both zufft normalizers.
+#'   blend cached kernel spectra at the two log-spaced widths bracketing the
+#'   grid width (64 levels per octave). The default, \code{FALSE}, computes
+#'   spectra at the exact grid width.
 #'   This option also applies to the FFT stage of hybrid t-SNE.}
 #'   \item{\code{fft_normalization}}{For zufft t-SNE, \code{"parseval"}
 #'   (default) estimates the normalizer from the Cauchy kernel spectrum.

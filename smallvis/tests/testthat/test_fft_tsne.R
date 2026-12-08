@@ -166,14 +166,14 @@ test_that("FFT t-SNE uses saved sparse affinities and approximates exact updates
     uncached <- run(c(zufft, list(fft_kernel_cache = FALSE)), n_threads = 0L)
     expect_identical(uncached$Y, one_worker$Y)
     expect_identical(uncached$costs, one_worker$costs)
-    rounded <- run(c(zufft, list(fft_kernel_cache = TRUE)), n_threads = 0L)
-    expect_false(identical(rounded$Y, uncached$Y))
+    cached <- run(c(zufft, list(fft_kernel_cache = TRUE)), n_threads = 0L)
+    expect_false(identical(cached$Y, uncached$Y))
     independent <- run(
       c(zufft, list(fft_kernel_cache = TRUE, fft_reuse = FALSE)),
       n_threads = 0L
     )
-    expect_identical(rounded$Y, independent$Y)
-    expect_identical(rounded$costs, independent$costs)
+    expect_identical(cached$Y, independent$Y)
+    expect_identical(cached$costs, independent$costs)
     default <- run(
       c(zufft, list(fft_normalization = "parseval")),
       n_threads = 0L
@@ -326,17 +326,28 @@ test_that("zufft normalization counts packed frequencies on rectangular grids", 
   }
 })
 
-test_that("three-field normalization sums the interpolated squared-kernel pairs", {
+test_that("both zufft normalizers use kernel spectra on the unrounded stencil", {
   skip_if_not_installed("zufft")
   i <- 0:30
-  Y <- cbind(36.5 * i / 30, 50 * ((7 * i) %% 31) / 30)
+  Y <- cbind(36.5 * i / 30, 50.2 * ((7 * i) %% 31) / 30)
   grid <- fft_sne_grid(Y, 1)
   used <- sort(unique(grid$S@i))
-  xy <- cbind(used %% grid$nodes[1], used %/% grid$nodes[1]) * (grid$width / 3)
+  xy <- cbind(used %% grid$nodes[1], used %/% grid$nodes[1]) / 3
+  offset2 <- as.matrix(dist(xy))^2
   W <- as.matrix(grid$S[used + 1L, , drop = FALSE])
-  K <- crossprod(W, (1 + as.matrix(dist(xy))^2)^(-2) %*% W)
-  Z <- sum(K * (1 + as.matrix(dist(Y))^2)) - nrow(Y)
+  pos <- 64 * log2(grid$width)
   for (levels in c(-1L, 64L)) {
+    pair_kernel <- function(power) {
+      at <- function(h) (1 + h^2 * offset2)^(-power)
+      values <- at(grid$width)
+      if (levels > 0L) {
+        lo <- at(2^(floor(pos) / levels))
+        hi <- at(2^(ceiling(pos) / levels))
+        values <- lo + (pos - floor(pos)) * (hi - lo)
+      }
+      crossprod(W, values %*% W)
+    }
+    K <- pair_kernel(2)
     moments <- zufft_tsne_sums(
       1,
       1L,
@@ -347,12 +358,15 @@ test_that("three-field normalization sums the interpolated squared-kernel pairs"
     plain <- zufft_tsne_sums(1, 1L, TRUE, kernel_levels = levels)
     value <- moments(Y)
     expect_identical(value$force, plain(Y)$force)
+    expect_equal(value$force, rowSums(K) * Y - K %*% Y, tolerance = 1e-10)
+    expect_equal(plain(Y)$Z, sum(pair_kernel(1)) - nrow(Y), tolerance = 1e-10)
     expect_identical(moments(Y, TRUE), list(Z = value$Z))
-    if (levels == -1L) expect_equal(value$Z, Z, tolerance = 1e-10)
+    Z <- sum(K * (1 + as.matrix(dist(Y))^2)) - nrow(Y)
+    expect_equal(value$Z, Z, tolerance = 1e-10)
   }
 })
 
-test_that("a fit reuses kernel spectra only for the same rounded rectangular grid", {
+test_that("a fit reuses shared spectrum endpoints on the same rectangular mesh", {
   skip_if_not_installed("zufft")
   evaluate <- function(ws, Y, score = FALSE) {
     zufft_tsne_sums_cpp(ws, Y, 1, fft_fast_boxes, 1L, score, TRUE)
@@ -365,12 +379,12 @@ test_that("a fit reuses kernel spectra only for the same rounded rectangular gri
   for (Y in list(b, a)) {
     expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(64L), Y))
   }
-  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(3, 2, 2, 1))
-  # Change just the width bucket, then transpose the padded dimensions.
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(6, 4, 4, 2))
+  # Cross into the adjacent bracket, then transpose the padded dimensions.
   for (Y in list(b * 1.015, (b * 1.015)[, 2:1])) {
     expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(64L), Y))
   }
-  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(5, 2, 4, 1))
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(10, 5, 8, 3))
   exact <- zufft_workspace_cpp(0L)
   for (Y in list(a, b, b)) {
     expect_identical(evaluate(exact, Y), evaluate(zufft_workspace_cpp(), Y))

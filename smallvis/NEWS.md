@@ -8,11 +8,11 @@
 
 * Zufft t-SNE accepts `fft_normalization = "three-field"` in the method list
   to derive its normalizer from the repulsive fields. The default is
-  `"parseval"`. Either normalizer can use the rounded kernel cache.
+  `"parseval"`. Either normalizer can use the kernel cache.
 
 * For t-SNE with zufft, set `fft_kernel_cache = TRUE` in the method list to
-  reuse kernel spectra across updates on a rounded grid. The default uses
-  unrounded Parseval normalization. Rounding can change the final embedding.
+  blend cached kernel spectra on the unrounded particle grid. The default
+  uses exact-width Parseval normalization.
 
 * `ibumap()` embeds a supplied fuzzy graph from fixed coordinates with the CPU ibUMAP optimizer.
   Use `fft_backend = "zufft-bilinear"` for bilinear interpolation on half the adaptive

@@ -26,7 +26,7 @@ struct DirectGrid {
 
   Status prepare(const NumericMatrix &points, double interval,
                  const NumericVector &fast_boxes, const zufft_api &api,
-                 double cell_limit, int kernel_levels, int workers) {
+                 double cell_limit, int workers) {
     const int n = points.nrow();
     if (points.ncol() != 2 || n < 1 ||
         n > std::numeric_limits<int>::max() / 9 || !std::isfinite(interval) ||
@@ -58,14 +58,7 @@ struct DirectGrid {
     if (fast != fast_boxes.end())
       boxes = static_cast<int>(*fast);
     width = span / boxes;
-    const bool round_width = kernel_levels > 0 && width > 0;
-    if (round_width)
-      width = std::exp2(std::ceil(std::log2(width) * kernel_levels) /
-                        kernel_levels);
-    // Preserve the original interpolation arithmetic on an unrounded grid.
-    auto position = [&](double distance) {
-      return round_width ? distance / width : (distance / span) * boxes;
-    };
+    auto position = [&](double distance) { return (distance / span) * boxes; };
     std::array<int, 2> nodes{};
     // Each axis starts at its own minimum in box zero. Its maximum therefore
     // determines the occupied extent without constructing a point-to-cell
@@ -156,10 +149,31 @@ void gather(const double *in, double *out, int nx, int ny,
       });
 }
 
+struct Spectrum {
+  const double *lower;
+  const double *upper = nullptr;
+  double fraction = 0;
+
+  double operator[](size_t i) const {
+    return lower[i] + fraction * (upper[i] - lower[i]);
+  }
+};
+
+template <typename Kernel>
+void multiply_spectrum(double *source, size_t size, const Kernel &kernel) {
+  for (size_t i = 0; i < size; i += 2) {
+    const double a = source[i], b = source[i + 1];
+    const double c = kernel[i], d = kernel[i + 1];
+    source[i] = a * c - b * d;
+    source[i + 1] = a * d + b * c;
+  }
+}
+
 // With matching spread and gather weights, the summed potential is <u, K*u>.
 // Its spectrum sum is Re(K_hat) * |u_hat|^2 divided by the padded area.
 // zufft's unnormalized transforms store only half of the x axis.
-double parseval_mass(const double *kernel, const double *source, int nx,
+template <typename Kernel>
+double parseval_mass(const Kernel &kernel, const double *source, int nx,
                      int ny) {
   const int packed_x = nx / 2 + 1;
   long double total = 0;
@@ -184,11 +198,17 @@ struct Workspace {
   int kernel_levels; // -1 disables caching, 0 uses exact widths.
   bool three_field;
   std::array<int, 2> kernel_side{};
-  double kernel_width = 0;
-  std::array<bool, 2> ready{};
+  struct Endpoint {
+    double width = -1;
+    std::vector<double> data;
+  };
+  // One pair per kernel. Adjacent levels occupy opposite slots, so crossing
+  // a bracket boundary keeps its shared endpoint.
+  std::array<std::array<Endpoint, 2>, 2> endpoints;
+
   std::array<size_t, 2> requests{}, hits{};
   DirectGrid grid;
-  std::vector<double> real, kernel, squared_kernel, source, potential;
+  std::vector<double> real, source, potential;
   // Keep the largest grid seen during this FFT phase. A new shape always gets
   // fresh layouts, weights and spectra, including when it fits the existing
   // storage.
@@ -238,8 +258,8 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   const int point_workers = n >= 49152 ? workers : 1;
   constexpr double max_cells = 4000000;
   const double limit = hybrid ? std::min(max_cells, 14.0 * n) : max_cells;
-  const auto status = grid.prepare(points, interval, fast_boxes, *api, limit,
-                                   ws->kernel_levels, point_workers);
+  const auto status =
+      grid.prepare(points, interval, fast_boxes, *api, limit, point_workers);
   if (status == DirectGrid::Status::too_large) {
     if (!hybrid)
       stop("FFT padded grid exceeds four million cells. Increase grid_interval "
@@ -280,32 +300,52 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   };
 
   const bool cache = ws->kernel_levels >= 0;
-  if (cache &&
-      (grid.side != ws->kernel_side || grid.width != ws->kernel_width)) {
+  if (cache && grid.side != ws->kernel_side) {
     ws->kernel_side = grid.side;
-    ws->kernel_width = grid.width;
-    ws->ready = {};
+    for (auto &pair : ws->endpoints)
+      for (auto &entry : pair)
+        entry.width = -1;
   }
-  auto spectrum = [&](bool squared) -> const double * {
-    auto &buffer = cache && squared ? ws->squared_kernel : ws->kernel;
+  auto endpoint = [&](bool squared, size_t slot, double width) {
+    // Uncached calls can use a single scratch buffer for both kernels.
+    auto &entry = ws->endpoints[cache && squared][slot];
     ++ws->requests[squared];
-    if (cache && ws->ready[squared]) {
+    if (cache && entry.width == width) {
       ++ws->hits[squared];
     } else {
-      Workspace::ensure(buffer, spectrum_size);
-      fill_kernel(ws->real.data(), nx, ny, grid.width, squared);
-      forward(buffer.data());
-      ws->ready[squared] = cache;
+      Workspace::ensure(entry.data, spectrum_size);
+      fill_kernel(ws->real.data(), nx, ny, width, squared);
+      forward(entry.data.data());
+      entry.width = width;
     }
-    return buffer.data();
+    return entry.data.data();
+  };
+  auto spectrum = [&](bool squared) -> Spectrum {
+    const int levels = ws->kernel_levels;
+    if (levels <= 0 || grid.width == 0)
+      return {endpoint(squared, 0, grid.width)};
+
+    const double position = std::log2(grid.width) * levels;
+    const double low = std::floor(position);
+    const size_t slot = static_cast<size_t>(static_cast<long long>(low)) % 2;
+    const double *lower = endpoint(squared, slot, std::exp2(low / levels));
+    if (position == low)
+      return {lower};
+    const double *upper =
+        endpoint(squared, 1 - slot, std::exp2((low + 1) / levels));
+    return {lower, upper, position - low};
   };
 
   double Z = 0;
   if (!ws->three_field) {
-    const double *mass_kernel = spectrum(false);
+    const Spectrum mass_kernel = spectrum(false);
     spread(ws->real.data(), nx, ny, grid, 0);
     forward(ws->source.data());
-    Z = normalization(parseval_mass(mass_kernel, ws->source.data(), nx, ny), n);
+    const double *source = ws->source.data();
+    const double mass = mass_kernel.upper
+                            ? parseval_mass(mass_kernel, source, nx, ny)
+                            : parseval_mass(mass_kernel.lower, source, nx, ny);
+    Z = normalization(mass, n);
     if (mass_only)
       return List::create(_["Z"] = Z);
   }
@@ -314,19 +354,17 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   Workspace::ensure(ws->potential, n);
   NumericMatrix force = no_init_matrix(n, 2);
   long double sum_a = 0;
-  const double *kernel_data = spectrum(true);
+  const Spectrum kernel_data = spectrum(true);
   for (int field = 0; field < 3; ++field) {
     if (field != 0 || ws->three_field || !reuse) {
       spread(ws->real.data(), nx, ny, grid, field);
       forward(ws->source.data());
     }
     double *product = ws->source.data();
-    for (size_t i = 0; i < spectrum_size; i += 2) {
-      const double a = product[i], b = product[i + 1];
-      const double c = kernel_data[i], d = kernel_data[i + 1];
-      product[i] = a * c - b * d;
-      product[i + 1] = a * d + b * c;
-    }
+    if (kernel_data.upper)
+      multiply_spectrum(product, spectrum_size, kernel_data);
+    else
+      multiply_spectrum(product, spectrum_size, kernel_data.lower);
     // The product spectrum can be overwritten. Invert y in place, then
     // unpack x into the real grid for gathering.
     check(api->c2c(&packed_layout, product, &packed_layout, product, 1, axes, 0,

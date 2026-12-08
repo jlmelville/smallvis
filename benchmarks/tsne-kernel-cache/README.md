@@ -1,7 +1,7 @@
 # Benchmark the rounded t-SNE kernel cache
 
-From the repository root, install the package at `7771c5e` and the version
-with the public cache option into separate libraries. Export their paths as `PARSEVAL_LIB` and
+From the repository root, install revisions `7771c5e` and `ca01fa3`
+into separate libraries. Export their paths as `PARSEVAL_LIB` and
 `CACHE_LIB` respectively. Install zufft on the common R library path. The
 scripts also use data.table and digest, plus RANN for exact 2D neighbor queries.
 The following runs use the saved datasets under `MNIST_DATA_DIR` (default
@@ -25,7 +25,7 @@ To render the saved embeddings with ggplot2 and ragg, run
 directory receives a side-by-side `final-comparison.png`.
 
 For a small package-level check without datasets, run the rectangular-grid
-cache regression test against the installed package with the cache option.
+cache regression test from the `ca01fa3` checkout against that installed build.
 
 ```sh
 R_LIBS="$CACHE_LIB:${R_LIBS:-}" Rscript --vanilla -e 'testthat::test_dir("smallvis/tests/testthat", package="smallvis", load_package="installed", filter="fft_tsne")'

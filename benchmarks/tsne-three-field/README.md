@@ -33,7 +33,7 @@ done
 Rscript --vanilla -e 'd <- "benchmarks/tsne-three-field"; files <- list.files(file.path(d, "cache"), "^field-.*[.]csv$", full.names=TRUE); write.csv(do.call(rbind, lapply(files, read.csv)), file.path(d, "field-times.csv"), row.names=FALSE)'
 ```
 
-For rounded kernel caching, run
+For rounded kernel caching, install revision `6341627` and run
 
 ```sh
 Rscript --vanilla benchmarks/tsne-three-field/check.R --rounded
