@@ -543,8 +543,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ibumap_zufft_field_cpp
-NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix& Y, int boxes, double width, double origin);
-RcppExport SEXP _smallvis_ibumap_zufft_field_cpp(SEXP workspaceSEXP, SEXP YSEXP, SEXP boxesSEXP, SEXP widthSEXP, SEXP originSEXP) {
+NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix& Y, int boxes, double width, double origin, bool bilinear);
+RcppExport SEXP _smallvis_ibumap_zufft_field_cpp(SEXP workspaceSEXP, SEXP YSEXP, SEXP boxesSEXP, SEXP widthSEXP, SEXP originSEXP, SEXP bilinearSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
@@ -552,7 +552,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type boxes(boxesSEXP);
     Rcpp::traits::input_parameter< double >::type width(widthSEXP);
     Rcpp::traits::input_parameter< double >::type origin(originSEXP);
-    rcpp_result_gen = Rcpp::wrap(ibumap_zufft_field_cpp(workspace, Y, boxes, width, origin));
+    Rcpp::traits::input_parameter< bool >::type bilinear(bilinearSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_zufft_field_cpp(workspace, Y, boxes, width, origin, bilinear));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -666,7 +667,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_tsne_grad_cpp", (DL_FUNC) &_smallvis_tsne_grad_cpp, 5},
     {"_smallvis_mmds_grad_cpp", (DL_FUNC) &_smallvis_mmds_grad_cpp, 5},
     {"_smallvis_ibumap_zufft_workspace_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_workspace_cpp, 3},
-    {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 5},
+    {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 6},
     {"_smallvis_ibumap_attraction_cpp", (DL_FUNC) &_smallvis_ibumap_attraction_cpp, 9},
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 1},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},

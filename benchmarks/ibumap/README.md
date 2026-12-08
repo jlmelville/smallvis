@@ -31,6 +31,9 @@ It deposits all three moments directly into the grid and reuses transform buffer
 For each mesh shape it retains kernel spectra at previously seen quantized widths, up to 64 MiB
 or one spectrum for a larger mesh.
 
+The [MNIST interpolation experiment](mnist-grid/README.md) compares single-bin and bilinear
+repulsion at two grid resolutions against direct sums on saved coordinates.
+
 ## Fixed inputs and cache
 
 The first run downloads the authors' pinned v0.1.0 source and four canonical MNIST IDX archives.

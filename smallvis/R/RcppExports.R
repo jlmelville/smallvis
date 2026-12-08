@@ -129,8 +129,8 @@ ibumap_zufft_workspace_cpp <- function(a, b, gamma) {
     .Call(`_smallvis_ibumap_zufft_workspace_cpp`, a, b, gamma)
 }
 
-ibumap_zufft_field_cpp <- function(workspace, Y, boxes, width, origin) {
-    .Call(`_smallvis_ibumap_zufft_field_cpp`, workspace, Y, boxes, width, origin)
+ibumap_zufft_field_cpp <- function(workspace, Y, boxes, width, origin, bilinear = FALSE) {
+    .Call(`_smallvis_ibumap_zufft_field_cpp`, workspace, Y, boxes, width, origin, bilinear)
 }
 
 ibumap_attraction_cpp <- function(p, tails, Y, period, due, epoch, alpha, a, b) {

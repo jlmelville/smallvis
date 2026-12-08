@@ -1,6 +1,7 @@
 #include "vendor/zufft.hpp"
 #include <Rcpp.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <utility>
@@ -14,11 +15,22 @@ struct Kernel {
   std::vector<double> spectrum;
 };
 
+// Interpolate between bin centers, extending the end center to the mesh edge.
+int lower_center(double value, double origin, double width, int boxes,
+                 double &fraction) {
+  const double position = std::clamp((value - origin) / width - 0.5, 0.0,
+                                     static_cast<double>(boxes - 1));
+  const int lower = std::min(static_cast<int>(position), boxes - 2);
+  fraction = position - lower;
+  return lower;
+}
+
 // One workspace per layout. The curve parameters are fixed for its lifetime.
 struct IBUMAPGrid {
   const zufft_api *api;
   const double a, b, gamma;
   std::vector<int> bins;
+  std::vector<std::array<double, 4>> weights;
   std::vector<double> moments, frequency;
   std::deque<Kernel> kernels;
 
@@ -78,10 +90,11 @@ SEXP ibumap_zufft_workspace_cpp(double a, double b, double gamma) {
 
 // [[Rcpp::export(rng = false)]]
 NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix &Y,
-                                     int boxes, double width, double origin) {
+                                     int boxes, double width, double origin,
+                                     bool bilinear = false) {
   XPtr<IBUMAPGrid> ws(workspace);
-  if (Y.ncol() != 2 || boxes <= 0 || boxes > 6912 || !std::isfinite(width) ||
-      width <= 0 || !std::isfinite(origin))
+  if (Y.ncol() != 2 || boxes < (bilinear ? 2 : 1) || boxes > 6912 ||
+      !std::isfinite(width) || width <= 0 || !std::isfinite(origin))
     stop("Invalid ibUMAP mesh");
   const int n = Y.nrow(), side = 2 * boxes;
   const size_t shape[] = {static_cast<size_t>(side), static_cast<size_t>(side),
@@ -105,12 +118,33 @@ NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix &Y,
     return static_cast<int>(std::clamp((value - origin) / width, 0.0,
                                        static_cast<double>(boxes - 1)));
   };
-  for (int i = 0; i < n; ++i) {
-    const int j = bin(x[i]) + side * bin(y[i]);
-    ws->bins[i] = j;
-    mass[j] += 1;
-    mx[j] += x[i];
-    my[j] += y[i];
+  const std::array<int, 4> offsets{0, 1, side, side + 1};
+  if (bilinear) {
+    ws->weights.resize(n);
+    for (int i = 0; i < n; ++i) {
+      double fx, fy;
+      const int ix = lower_center(x[i], origin, width, boxes, fx);
+      const int iy = lower_center(y[i], origin, width, boxes, fy);
+      const int base = ix + side * iy;
+      ws->bins[i] = base;
+      ws->weights[i] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy,
+                        fx * fy};
+      for (int k = 0; k < 4; ++k) {
+        const int j = base + offsets[k];
+        const double w = ws->weights[i][k];
+        mass[j] += w;
+        mx[j] += w * x[i];
+        my[j] += w * y[i];
+      }
+    }
+  } else {
+    for (int i = 0; i < n; ++i) {
+      const int j = bin(x[i]) + side * bin(y[i]);
+      ws->bins[i] = j;
+      mass[j] += 1;
+      mx[j] += x[i];
+      my[j] += y[i];
+    }
   }
 
   // Batch the three 2D transforms, packing the contiguous x axis.
@@ -130,10 +164,25 @@ NumericMatrix ibumap_zufft_field_cpp(SEXP workspace, const NumericMatrix &Y,
   ws->check(
       ws->api->c2r(&packed, freq, &real, mass, 1, axes + 1, 0, 1.0 / cells, 1));
   NumericMatrix force = no_init_matrix(n, 2);
-  for (int i = 0; i < n; ++i) {
-    const int j = ws->bins[i];
-    force(i, 0) = x[i] * mass[j] - mx[j];
-    force(i, 1) = y[i] * mass[j] - my[j];
+  if (bilinear) {
+    for (int i = 0; i < n; ++i) {
+      double m = 0, sx = 0, sy = 0;
+      for (int k = 0; k < 4; ++k) {
+        const int j = ws->bins[i] + offsets[k];
+        const double w = ws->weights[i][k];
+        m += w * mass[j];
+        sx += w * mx[j];
+        sy += w * my[j];
+      }
+      force(i, 0) = x[i] * m - sx;
+      force(i, 1) = y[i] * m - sy;
+    }
+  } else {
+    for (int i = 0; i < n; ++i) {
+      const int j = ws->bins[i];
+      force(i, 0) = x[i] * mass[j] - mx[j];
+      force(i, 1) = y[i] * mass[j] - my[j];
+    }
   }
   return force;
 }
