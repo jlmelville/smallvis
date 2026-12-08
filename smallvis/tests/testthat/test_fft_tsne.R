@@ -53,6 +53,14 @@ test_that("incompatible FFT settings fail before searching for neighbors", {
   expect_error(run(c(fft, list(fft_backend = "missing"))), "fft_backend must")
   expect_error(run(c(fft, list(fft_reuse = NA))), "fft_reuse must")
   expect_error(
+    run(c(fft, list(fft_kernel_cache = NA))),
+    "fft_kernel_cache must"
+  )
+  expect_error(
+    run(c(fft, list(fft_kernel_cache = TRUE))),
+    "requires fft_backend"
+  )
+  expect_error(
     run(list("tsne", fft_backend = "stats")),
     "Unknown method option"
   )
@@ -143,6 +151,17 @@ test_that("FFT t-SNE uses saved sparse affinities and approximates exact updates
     expect_identical(settings, list(1L, FALSE))
     expect_identical(separate$Y, one_worker$Y)
     expect_identical(separate$costs, one_worker$costs)
+    uncached <- run(c(zufft, list(fft_kernel_cache = FALSE)), n_threads = 0L)
+    expect_identical(uncached$Y, one_worker$Y)
+    expect_identical(uncached$costs, one_worker$costs)
+    rounded <- run(c(zufft, list(fft_kernel_cache = TRUE)), n_threads = 0L)
+    expect_false(identical(rounded$Y, uncached$Y))
+    independent <- run(
+      c(zufft, list(fft_kernel_cache = TRUE, fft_reuse = FALSE)),
+      n_threads = 0L
+    )
+    expect_identical(rounded$Y, independent$Y)
+    expect_identical(rounded$costs, independent$costs)
   }
 })
 
@@ -276,6 +295,32 @@ test_that("zufft normalization counts packed frequencies on rectangular grids", 
   }
 })
 
+test_that("a fit reuses kernel spectra only for the same rounded rectangular grid", {
+  skip_if_not_installed("zufft")
+  evaluate <- function(ws, Y, score = FALSE) {
+    zufft_tsne_sums_cpp(ws, Y, 1, fft_fast_boxes, 1L, score, TRUE)
+  }
+  i <- 0:100
+  a <- cbind(50.05 * i / 100, 31 * ((37 * i) %% 101) / 100)
+  b <- a * 1.001
+  warm <- zufft_workspace_cpp(64L)
+  evaluate(warm, a, TRUE)
+  for (Y in list(b, a)) {
+    expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(64L), Y))
+  }
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(3, 2, 2, 1))
+  # Change just the width bucket, then transpose the padded dimensions.
+  for (Y in list(b * 1.015, (b * 1.015)[, 2:1])) {
+    expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(64L), Y))
+  }
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(5, 2, 4, 1))
+  exact <- zufft_workspace_cpp(0L)
+  for (Y in list(a, b, b)) {
+    expect_identical(evaluate(exact, Y), evaluate(zufft_workspace_cpp(), Y))
+  }
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(exact)), c(3, 1, 3, 1))
+})
+
 test_that("hybrid t-SNE routes gradient and score on either side of 14 cells per point", {
   skip_if_not_installed("zufft")
   # Both line layouts occupy a 300 by 6 padded grid. Adding one point changes
@@ -365,4 +410,15 @@ test_that("hybrid uses the available evaluator for a compact grid", {
   pure <- run(method)
   expect_identical(hybrid$Y, pure$Y)
   expect_identical(hybrid$costs, pure$costs)
+  cached_hybrid <- run(list(
+    "tsne",
+    repulsion = "hybrid",
+    fft_kernel_cache = TRUE
+  ))
+  if (requireNamespace("zufft", quietly = TRUE)) {
+    method$fft_kernel_cache <- TRUE
+  }
+  cached_pure <- run(method)
+  expect_identical(cached_hybrid$Y, cached_pure$Y)
+  expect_identical(cached_hybrid$costs, cached_pure$costs)
 })

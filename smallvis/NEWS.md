@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* For t-SNE with zufft, set `fft_kernel_cache = TRUE` in the method list to
+  reuse kernel spectra across updates on a rounded grid. The default uses
+  unrounded Parseval normalization. Rounding can change the final embedding.
+
 * `ibumap()` embeds a supplied fuzzy graph from fixed coordinates with the CPU ibUMAP optimizer.
   Use `fft_backend = "zufft-bilinear"` for bilinear interpolation on half the adaptive
   number of boxes per axis. The default uses single-bin interpolation.

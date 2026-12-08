@@ -240,7 +240,8 @@
 #' releases its FFT workspace when it switches to the tree and can switch
 #' back if the grid shrinks. Without the optional \pkg{zufft} package it
 #' uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
-#' The FFT stage accepts \code{grid_interval} and \code{fft_reuse}, and
+#' The FFT stage accepts \code{grid_interval}, \code{fft_reuse}, and
+#' \code{fft_kernel_cache}, and
 #' the tree stage accepts \code{theta} (default 0.35). Use a gradient-only
 #' optimizer such as the default \code{"dbd"}.
 #'
@@ -286,6 +287,13 @@
 #'   \code{fft_backend = "zufft"}. The zufft t-SNE path reuses the unit-charge
 #'   spectrum in its existing FFT buffers. Set \code{FALSE} to disable reuse,
 #'   which can save memory on other FFT paths.}
+#'   \item{\code{fft_kernel_cache}}{For zufft t-SNE, set \code{TRUE} to
+#'   round the grid box width upward to one of 64 levels per octave and reuse
+#'   the Cauchy and squared-Cauchy kernel spectra while the rounded width and
+#'   both padded dimensions match. This can speed up fitting and change the
+#'   approximate gradient and final coordinates. The default, \code{FALSE},
+#'   uses the unrounded grid. Both settings use Parseval normalization.
+#'   This option also applies to the FFT stage of hybrid t-SNE.}
 #' }
 #'
 #' @section Output initialization:

@@ -426,11 +426,22 @@ BEGIN_RCPP
 END_RCPP
 }
 // zufft_workspace_cpp
-SEXP zufft_workspace_cpp();
-RcppExport SEXP _smallvis_zufft_workspace_cpp() {
+SEXP zufft_workspace_cpp(int kernel_levels);
+RcppExport SEXP _smallvis_zufft_workspace_cpp(SEXP kernel_levelsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    rcpp_result_gen = Rcpp::wrap(zufft_workspace_cpp());
+    Rcpp::traits::input_parameter< int >::type kernel_levels(kernel_levelsSEXP);
+    rcpp_result_gen = Rcpp::wrap(zufft_workspace_cpp(kernel_levels));
+    return rcpp_result_gen;
+END_RCPP
+}
+// zufft_kernel_cache_stats_cpp
+NumericVector zufft_kernel_cache_stats_cpp(SEXP workspace);
+RcppExport SEXP _smallvis_zufft_kernel_cache_stats_cpp(SEXP workspaceSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
+    rcpp_result_gen = Rcpp::wrap(zufft_kernel_cache_stats_cpp(workspace));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -658,7 +669,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_bh_hlsne_similarity_cpp", (DL_FUNC) &_smallvis_bh_hlsne_similarity_cpp, 6},
     {"_smallvis_bh_chsne_gradient_cpp", (DL_FUNC) &_smallvis_bh_chsne_gradient_cpp, 6},
     {"_smallvis_bh_chsne_score_cpp", (DL_FUNC) &_smallvis_bh_chsne_score_cpp, 6},
-    {"_smallvis_zufft_workspace_cpp", (DL_FUNC) &_smallvis_zufft_workspace_cpp, 0},
+    {"_smallvis_zufft_workspace_cpp", (DL_FUNC) &_smallvis_zufft_workspace_cpp, 1},
+    {"_smallvis_zufft_kernel_cache_stats_cpp", (DL_FUNC) &_smallvis_zufft_kernel_cache_stats_cpp, 1},
     {"_smallvis_zufft_tsne_sums_cpp", (DL_FUNC) &_smallvis_zufft_tsne_sums_cpp, 8},
     {"_smallvis_fft_stencil_cpp", (DL_FUNC) &_smallvis_fft_stencil_cpp, 4},
     {"_smallvis_dist2_cpp", (DL_FUNC) &_smallvis_dist2_cpp, 2},

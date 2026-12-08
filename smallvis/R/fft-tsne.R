@@ -8,11 +8,21 @@ fft_tsne <- function(
   n_threads = 0,
   fft_backend = "stats",
   grid_interval = 1,
-  fft_reuse = NULL
+  fft_reuse = NULL,
+  fft_kernel_cache = FALSE
 ) {
+  levels <- tsne_kernel_levels(fft_kernel_cache)
+  if (fft_kernel_cache && !identical(fft_backend, "zufft")) {
+    stop("fft_kernel_cache = TRUE requires fft_backend = 'zufft'")
+  }
   engine <- fft_settings(fft_backend, grid_interval, n_threads, fft_reuse)
   if (fft_backend == "zufft") {
-    engine$sums <- zufft_tsne_sums(grid_interval, n_threads, fft_reuse)
+    engine$sums <- zufft_tsne_sums(
+      grid_interval,
+      n_threads,
+      fft_reuse,
+      kernel_levels = levels
+    )
   }
   cauchy_tsne_cost(
     perplexity,
@@ -32,13 +42,21 @@ hybrid_tsne <- function(
   n_threads = 0,
   theta = 0.35,
   grid_interval = 1,
-  fft_reuse = NULL
+  fft_reuse = NULL,
+  fft_kernel_cache = FALSE
 ) {
+  levels <- tsne_kernel_levels(fft_kernel_cache)
   check_fft_grid_options(grid_interval, fft_reuse)
   tree <- mutual_settings(theta, n_threads)
   sums <- tree$sums
   if (requireNamespace("zufft", quietly = TRUE)) {
-    sums <- zufft_tsne_sums(grid_interval, n_threads, fft_reuse, tree$sums)
+    sums <- zufft_tsne_sums(
+      grid_interval,
+      n_threads,
+      fft_reuse,
+      tree$sums,
+      levels
+    )
   }
   cauchy_tsne_cost(
     perplexity,
@@ -50,14 +68,26 @@ hybrid_tsne <- function(
   )
 }
 
-# Each fit owns its buffers. Coordinates and kernel values change every update.
+tsne_kernel_levels <- function(fft_kernel_cache) {
+  if (
+    !is.logical(fft_kernel_cache) ||
+      length(fft_kernel_cache) != 1L ||
+      is.na(fft_kernel_cache)
+  ) {
+    stop("fft_kernel_cache must be TRUE or FALSE")
+  }
+  if (fft_kernel_cache) 64L else -1L
+}
+
+# Each fit owns its buffers and optional kernel spectra.
 zufft_tsne_sums <- function(
   grid_interval,
   n_threads,
   fft_reuse,
-  mutual = NULL
+  mutual = NULL,
+  kernel_levels = -1L
 ) {
-  workspace <- zufft_workspace_cpp()
+  workspace <- zufft_workspace_cpp(kernel_levels)
   workers <- max(1L, n_threads)
   reuse <- is.null(fft_reuse) || isTRUE(fft_reuse)
   hybrid <- !is.null(mutual)

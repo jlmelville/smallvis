@@ -93,8 +93,12 @@ bh_chsne_score_cpp <- function(indices, indptr, squared_P_data, embedding, theta
     .Call(`_smallvis_bh_chsne_score_cpp`, indices, indptr, squared_P_data, embedding, theta, n_threads)
 }
 
-zufft_workspace_cpp <- function() {
-    .Call(`_smallvis_zufft_workspace_cpp`)
+zufft_workspace_cpp <- function(kernel_levels = -1L) {
+    .Call(`_smallvis_zufft_workspace_cpp`, kernel_levels)
+}
+
+zufft_kernel_cache_stats_cpp <- function(workspace) {
+    .Call(`_smallvis_zufft_kernel_cache_stats_cpp`, workspace)
 }
 
 zufft_tsne_sums_cpp <- function(workspace, points, interval, fast_boxes, workers, mass_only, reuse, hybrid = FALSE) {

@@ -1,7 +1,7 @@
 # Run with the selected package library first on R_LIBS.
 args <- commandArgs(TRUE)
 dataset <- match.arg(args[1], c("mnist", "fashion"))
-variant <- match.arg(args[2], c("gather", "parseval"))
+variant <- match.arg(args[2], c("gather", "parseval", "exact", "rounded64"))
 run <- args[3]
 capture <- identical(run, "capture")
 library(smallvis)
@@ -9,8 +9,30 @@ stopifnot(
   normalizePath(dirname(find.package("smallvis"))) ==
     normalizePath(strsplit(Sys.getenv("R_LIBS"), .Platform$path.sep)[[1]][1])
 )
-out <- file.path("benchmarks/tsne-parseval/cache", dataset)
-input <- readRDS(file.path(out, "inputs.rds"))
+input_dir <- file.path("benchmarks/tsne-parseval/cache", dataset)
+out <- if (length(args) >= 4L) file.path(args[4], dataset) else input_dir
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
+input <- readRDS(file.path(input_dir, "inputs.rds"))
+method <- list("tsne", repulsion = "fft", fft_backend = "zufft")
+if (variant == "rounded64") {
+  method$fft_kernel_cache <- TRUE
+}
+# Retain the fit's workspace to read counters after timing. Only the exact-width
+# control overrides the public grid policy.
+if (variant %in% c("exact", "rounded64")) {
+  factory <- smallvis:::zufft_workspace_cpp
+  workspace <- NULL
+  assignInNamespace(
+    "zufft_workspace_cpp",
+    function(kernel_levels) {
+      expected <- if (variant == "exact") -1L else 64L
+      stopifnot(is.null(workspace), identical(kernel_levels, expected))
+      workspace <<- factory(if (variant == "exact") 0L else kernel_levels)
+      workspace
+    },
+    "smallvis"
+  )
+}
 callback <- function(Y, iter) {
   if (iter %in% c(0L, 100L, 300L, 1000L)) {
     saveRDS(
@@ -27,7 +49,7 @@ fit <- smallvis(
   neighbors = input$neighbors,
   Y_init = input$init,
   scale = FALSE,
-  method = list("tsne", repulsion = "fft", fft_backend = "zufft"),
+  method = method,
   perplexity = 15,
   n_threads = 4L,
   eta = "openTSNE",
@@ -65,4 +87,12 @@ if (capture) {
     row.names = FALSE
   )
   print(result)
+  if (variant %in% c("exact", "rounded64")) {
+    counts <- smallvis:::zufft_kernel_cache_stats_cpp(workspace)
+    write.csv(
+      data.frame(dataset, variant, run, as.list(counts)),
+      file.path(out, paste0(variant, "-", run, "-counts.csv")),
+      row.names = FALSE
+    )
+  }
 }

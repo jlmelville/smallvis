@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using namespace Rcpp;
@@ -24,7 +25,7 @@ struct DirectGrid {
 
   Status prepare(const NumericMatrix &points, double interval,
                  const NumericVector &fast_boxes, const zufft_api &api,
-                 double cell_limit) {
+                 double cell_limit, int kernel_levels) {
     const int n = points.nrow();
     if (points.ncol() != 2 || n < 1 ||
         n > std::numeric_limits<int>::max() / 9 || !std::isfinite(interval) ||
@@ -56,12 +57,20 @@ struct DirectGrid {
     if (fast != fast_boxes.end())
       boxes = static_cast<int>(*fast);
     width = span / boxes;
+    const bool round_width = kernel_levels > 0 && width > 0;
+    if (round_width)
+      width = std::exp2(std::ceil(std::log2(width) * kernel_levels) /
+                        kernel_levels);
+    // Preserve the original interpolation arithmetic on an unrounded grid.
+    auto position = [&](double distance) {
+      return round_width ? distance / width : (distance / span) * boxes;
+    };
     std::array<int, 2> nodes{};
     // Each axis starts at its own minimum in box zero. Its maximum therefore
     // determines the occupied extent without constructing a point-to-cell
     // vector.
     for (int axis = 0; axis < 2; ++axis) {
-      nodes[axis] = 3 * (1 + cell((extent[axis] / span) * boxes, boxes));
+      nodes[axis] = 3 * (1 + cell(position(extent[axis]), boxes));
     }
     if (4.0 * nodes[0] * nodes[1] > cell_limit)
       return Status::too_large;
@@ -80,9 +89,9 @@ struct DirectGrid {
       int start[2];
       for (int axis = 0; axis < 2; ++axis) {
         const double local = points(i, axis) - minimum[axis];
-        const double position = (local / span) * boxes;
-        const int box = cell(position, boxes);
-        const double u = 3 * (position - box) - 1.5;
+        const double pos = position(local);
+        const int box = cell(pos, boxes);
+        const double u = 3 * (pos - box) - 1.5;
         basis[axis][0] = u * (u - 1) / 2;
         basis[axis][1] = 1 - u * u;
         basis[axis][2] = u * (u + 1) / 2;
@@ -163,8 +172,14 @@ double parseval_mass(const double *kernel, const double *source, int nx,
 }
 
 struct Workspace {
+  explicit Workspace(int levels) : kernel_levels(levels) {}
+  int kernel_levels; // -1 disables caching, 0 uses exact widths.
+  std::array<int, 2> kernel_side{};
+  double kernel_width = 0;
+  std::array<bool, 2> ready{};
+  std::array<size_t, 2> requests{}, hits{};
   DirectGrid grid;
-  std::vector<double> real, kernel, source, potential;
+  std::vector<double> real, kernel, squared_kernel, source, potential;
   // Keep the largest grid seen during this FFT phase. A new shape always gets
   // fresh layouts, weights and spectra, including when it fits the existing
   // storage.
@@ -176,7 +191,17 @@ struct Workspace {
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP zufft_workspace_cpp() { return XPtr<Workspace>(new Workspace(), true); }
+SEXP zufft_workspace_cpp(int kernel_levels = -1) {
+  return XPtr<Workspace>(new Workspace(kernel_levels), true);
+}
+
+// [[Rcpp::export(rng = false)]]
+NumericVector zufft_kernel_cache_stats_cpp(SEXP workspace) {
+  XPtr<Workspace> ws(workspace);
+  return NumericVector::create(
+      _["mass_requests"] = ws->requests[0], _["mass_hits"] = ws->hits[0],
+      _["squared_requests"] = ws->requests[1], _["squared_hits"] = ws->hits[1]);
+}
 
 // [[Rcpp::export(rng = false)]]
 SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
@@ -194,14 +219,19 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   const int n = points.nrow();
   constexpr double max_cells = 4000000;
   const double limit = hybrid ? std::min(max_cells, 14.0 * n) : max_cells;
-  const auto status = grid.prepare(points, interval, fast_boxes, *api, limit);
+  const auto status = grid.prepare(points, interval, fast_boxes, *api, limit,
+                                   ws->kernel_levels);
   if (status == DirectGrid::Status::too_large) {
     if (!hybrid)
       stop("FFT padded grid exceeds four million cells. Increase grid_interval "
            "or use Barnes-Hut.");
     // Free the FFT buffers before the caller allocates the mutual tree.
-    if (!ws->real.empty())
-      *ws = Workspace{};
+    if (!ws->real.empty()) {
+      Workspace empty(ws->kernel_levels);
+      empty.requests = ws->requests;
+      empty.hits = ws->hits;
+      *ws = std::move(empty);
+    }
     return R_NilValue;
   }
   if (status == DirectGrid::Status::coincident) {
@@ -220,7 +250,6 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   // Pack the contiguous x axis. All transforms are unnormalized.
   const int axes[] = {1, 0};
   Workspace::ensure(ws->real, shape[0] * shape[1]);
-  Workspace::ensure(ws->kernel, spectrum_size);
   Workspace::ensure(ws->source, spectrum_size);
   auto check = [&](int status) {
     if (status != ZUFFT_OK)
@@ -231,12 +260,31 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
                    1, 1, workers));
   };
 
-  fill_kernel(ws->real.data(), nx, ny, grid.width, false);
-  forward(ws->kernel.data());
+  const bool cache = ws->kernel_levels >= 0;
+  if (cache &&
+      (grid.side != ws->kernel_side || grid.width != ws->kernel_width)) {
+    ws->kernel_side = grid.side;
+    ws->kernel_width = grid.width;
+    ws->ready = {};
+  }
+  auto spectrum = [&](bool squared) -> const double * {
+    auto &buffer = cache && squared ? ws->squared_kernel : ws->kernel;
+    ++ws->requests[squared];
+    if (cache && ws->ready[squared]) {
+      ++ws->hits[squared];
+    } else {
+      Workspace::ensure(buffer, spectrum_size);
+      fill_kernel(ws->real.data(), nx, ny, grid.width, squared);
+      forward(buffer.data());
+      ws->ready[squared] = cache;
+    }
+    return buffer.data();
+  };
+
+  const double *mass_kernel = spectrum(false);
   spread(ws->real.data(), nx, ny, grid, 0);
   forward(ws->source.data());
-  const double Z =
-      parseval_mass(ws->kernel.data(), ws->source.data(), nx, ny) - n;
+  const double Z = parseval_mass(mass_kernel, ws->source.data(), nx, ny) - n;
   if (!(Z > 0) || !std::isfinite(Z))
     stop("FFT could not estimate a positive normalization. Reduce "
          "grid_interval.");
@@ -247,15 +295,13 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   // The squared kernel acts on the unit, x and y charges for the force.
   Workspace::ensure(ws->potential, n);
   NumericMatrix force = no_init_matrix(n, 2);
-  fill_kernel(ws->real.data(), nx, ny, grid.width, true);
-  forward(ws->kernel.data());
+  const double *kernel_data = spectrum(true);
   for (int field = 0; field < 3; ++field) {
     if (field != 0 || !reuse) {
       spread(ws->real.data(), nx, ny, grid, field);
       forward(ws->source.data());
     }
     double *product = ws->source.data();
-    const double *kernel_data = ws->kernel.data();
     for (size_t i = 0; i < spectrum_size; i += 2) {
       const double a = product[i], b = product[i + 1];
       const double c = kernel_data[i], d = kernel_data[i + 1];
