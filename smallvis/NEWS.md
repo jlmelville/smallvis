@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* Zufft t-SNE accepts `fft_normalization = "three-field"` in the method list
+  to derive its normalizer from the repulsive fields. The default is
+  `"parseval"`. Either normalizer can use the rounded kernel cache.
+
 * For t-SNE with zufft, set `fft_kernel_cache = TRUE` in the method list to
   reuse kernel spectra across updates on a rounded grid. The default uses
   unrounded Parseval normalization. Rounding can change the final embedding.

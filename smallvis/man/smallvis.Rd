@@ -648,8 +648,8 @@ and score uses the current coordinates to choose the evaluator. The fit
 releases its FFT workspace when it switches to the tree and can switch
 back if the grid shrinks. Without the optional \pkg{zufft} package it
 uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
-The FFT stage accepts \code{grid_interval}, \code{fft_reuse}, and
-\code{fft_kernel_cache}, and
+The FFT stage accepts \code{grid_interval}, \code{fft_reuse},
+\code{fft_kernel_cache}, and \code{fft_normalization}, and
 the tree stage accepts \code{theta} (default 0.35). Use a gradient-only
 optimizer such as the default \code{"dbd"}.
 
@@ -700,8 +700,15 @@ The following options go in the \code{method} list:
   the Cauchy and squared-Cauchy kernel spectra while the rounded width and
   both padded dimensions match. This can speed up fitting and change the
   approximate gradient and final coordinates. The default, \code{FALSE},
-  uses the unrounded grid. Both settings use Parseval normalization.
+  uses the unrounded grid. Either grid supports both zufft normalizers.
   This option also applies to the FFT stage of hybrid t-SNE.}
+  \item{\code{fft_normalization}}{For zufft t-SNE, \code{"parseval"}
+  (default) estimates the normalizer from the Cauchy kernel spectrum.
+  Set \code{"three-field"} to estimate it from the three squared-Cauchy
+  fields used for repulsion. This saves a kernel transform on uncached
+  gradient calls and can change the approximate gradient and final layout.
+  Score-only calls also compute the three fields and can take longer.
+  This option applies to the FFT stage of hybrid t-SNE as well.}
 }
 }
 

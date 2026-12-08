@@ -1,5 +1,8 @@
 # Score independently after the timed public fits.
-dir <- "benchmarks/tsne-kernel-cache"
+args <- commandArgs(TRUE)
+dir <- if (length(args)) args[1] else "benchmarks/tsne-kernel-cache"
+other <- if (length(args) >= 2L) args[2] else "rounded64"
+baseline <- if (length(args) >= 3L) args[3] else "parseval"
 quality <- list()
 for (dataset in c("mnist", "fashion")) {
   out <- file.path(dir, "cache", dataset)
@@ -8,9 +11,13 @@ for (dataset in c("mnist", "fashion")) {
     dataset,
     "inputs.rds"
   ))
-  P <- readRDS(file.path(out, "P.rds"))
+  P <- readRDS(file.path(
+    "benchmarks/tsne-kernel-cache/cache",
+    dataset,
+    "P.rds"
+  ))
   target <- input$neighbors$idx[, 1:15]
-  for (variant in c("parseval", "rounded64")) {
+  for (variant in c(baseline, other)) {
     Y <- readRDS(file.path(out, paste0(variant, "-final.rds")))
     Z <- smallvis:::mutual_cauchy_cpp(Y, 0, TRUE, 4L)$Z
     kl <- sum(P@x * log(P@x)) +

@@ -53,6 +53,18 @@ test_that("incompatible FFT settings fail before searching for neighbors", {
   expect_error(run(c(fft, list(fft_backend = "missing"))), "fft_backend must")
   expect_error(run(c(fft, list(fft_reuse = NA))), "fft_reuse must")
   expect_error(
+    run(c(fft, list(fft_normalization = NA_character_))),
+    "fft_normalization must"
+  )
+  expect_error(
+    run(c(fft, list(fft_normalization = "three-field"))),
+    "requires fft_backend"
+  )
+  expect_error(
+    run(c(fft, list(fft_normalization = "parseval"))),
+    "requires fft_backend"
+  )
+  expect_error(
     run(c(fft, list(fft_kernel_cache = NA))),
     "fft_kernel_cache must"
   )
@@ -162,6 +174,16 @@ test_that("FFT t-SNE uses saved sparse affinities and approximates exact updates
     )
     expect_identical(rounded$Y, independent$Y)
     expect_identical(rounded$costs, independent$costs)
+    default <- run(
+      c(zufft, list(fft_normalization = "parseval")),
+      n_threads = 0L
+    )
+    expect_identical(default$Y, one_worker$Y)
+    moments <- run(
+      c(zufft, list(fft_normalization = "three-field")),
+      n_threads = 0L
+    )
+    expect_false(identical(moments$costs, default$costs))
   }
 })
 
@@ -295,6 +317,32 @@ test_that("zufft normalization counts packed frequencies on rectangular grids", 
   }
 })
 
+test_that("three-field normalization sums the interpolated squared-kernel pairs", {
+  skip_if_not_installed("zufft")
+  i <- 0:30
+  Y <- cbind(36.5 * i / 30, 50 * ((7 * i) %% 31) / 30)
+  grid <- fft_sne_grid(Y, 1)
+  used <- sort(unique(grid$S@i))
+  xy <- cbind(used %% grid$nodes[1], used %/% grid$nodes[1]) * (grid$width / 3)
+  W <- as.matrix(grid$S[used + 1L, , drop = FALSE])
+  K <- crossprod(W, (1 + as.matrix(dist(xy))^2)^(-2) %*% W)
+  Z <- sum(K * (1 + as.matrix(dist(Y))^2)) - nrow(Y)
+  for (levels in c(-1L, 64L)) {
+    moments <- zufft_tsne_sums(
+      1,
+      1L,
+      FALSE,
+      kernel_levels = levels,
+      three_field = TRUE
+    )
+    plain <- zufft_tsne_sums(1, 1L, TRUE, kernel_levels = levels)
+    value <- moments(Y)
+    expect_identical(value$force, plain(Y)$force)
+    expect_identical(moments(Y, TRUE), list(Z = value$Z))
+    if (levels == -1L) expect_equal(value$Z, Z, tolerance = 1e-10)
+  }
+})
+
 test_that("a fit reuses kernel spectra only for the same rounded rectangular grid", {
   skip_if_not_installed("zufft")
   evaluate <- function(ws, Y, score = FALSE) {
@@ -421,4 +469,14 @@ test_that("hybrid uses the available evaluator for a compact grid", {
   cached_pure <- run(method)
   expect_identical(cached_hybrid$Y, cached_pure$Y)
   expect_identical(cached_hybrid$costs, cached_pure$costs)
+  moments <- list(
+    "tsne",
+    repulsion = "hybrid",
+    fft_kernel_cache = TRUE,
+    fft_normalization = "three-field"
+  )
+  if (requireNamespace("zufft", quietly = TRUE)) {
+    method$fft_normalization <- "three-field"
+  }
+  expect_identical(run(moments)$Y, run(method)$Y)
 })

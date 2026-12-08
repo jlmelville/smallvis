@@ -1,5 +1,21 @@
 library(ggplot2)
 data_dir <- Sys.getenv("MNIST_DATA_DIR", "~/dev/datasets")
+three_field <- "--three-field" %in% commandArgs(TRUE)
+rounded <- "--rounded" %in% commandArgs(TRUE)
+study <- if (three_field) "tsne-three-field" else "tsne-kernel-cache"
+variant <- if (three_field) "three_field" else "rounded64"
+baseline <- "parseval"
+modes <- c(
+  "Parseval alone",
+  if (three_field) "Three-field normalization" else "Rounded kernel cache"
+)
+if (rounded) {
+  stopifnot(three_field)
+  study <- file.path(study, "rounded-cache")
+  baseline <- "rounded64"
+  variant <- "rounded_three_field"
+  modes <- c("Cached Parseval", "Cached three-field normalization")
+}
 cols <- c(
   "#2673B4",
   "#E7851B",
@@ -14,22 +30,23 @@ cols <- c(
 )
 names(cols) <- 0:9
 for (id in c("mnist", "fashion")) {
-  out <- file.path("benchmarks/tsne-kernel-cache/cache", id)
+  out <- file.path("benchmarks", study, "cache", id)
   load_fit <- function(name) readRDS(file.path(out, paste0(name, "-final.rds")))
-  plain <- load_fit("parseval")
-  rounded <- load_fit("rounded64")
-  stopifnot(identical(plain, load_fit("exact")))
+  plain <- load_fit(baseline)
+  candidate <- load_fit(variant)
+  if (!three_field) {
+    stopifnot(identical(plain, load_fit("exact")))
+  }
   target <- read.csv(file.path(data_dir, "data", paste0(id, "-target.csv")))
   n <- nrow(plain)
   stopifnot(
     identical(dim(plain), c(70000L, 2L)),
-    identical(dim(plain), dim(rounded)),
+    identical(dim(plain), dim(candidate)),
     identical(target$index, 0:(n - 1L)),
     all(target$class %in% 0:9)
   )
   set.seed(42)
   order <- sample.int(n)
-  modes <- c("Parseval alone", "Rounded kernel cache")
   pts <- function(y, variant) {
     data.frame(
       x = y[order, 1],
@@ -38,14 +55,14 @@ for (id in c("mnist", "fashion")) {
       variant = factor(variant, levels = modes)
     )
   }
-  data <- rbind(pts(plain, modes[1]), pts(rounded, modes[2]))
+  data <- rbind(pts(plain, modes[1]), pts(candidate, modes[2]))
   labels <- if (id == "mnist") {
     as.character(0:9)
   } else {
     target$description[match(0:9, target$class)]
   }
   title <- if (id == "mnist") "MNIST" else "Fashion-MNIST"
-  limits <- range(plain, rounded)
+  limits <- range(plain, candidate)
   g <- ggplot(data, aes(x, y, colour = class)) +
     geom_point(size = 0.32, stroke = 0, alpha = 0.68) +
     facet_wrap(vars(variant), nrow = 1) +

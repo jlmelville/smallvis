@@ -1,7 +1,17 @@
 # Run with the selected package library first on R_LIBS.
 args <- commandArgs(TRUE)
 dataset <- match.arg(args[1], c("mnist", "fashion"))
-variant <- match.arg(args[2], c("gather", "parseval", "exact", "rounded64"))
+variant <- match.arg(
+  args[2],
+  c(
+    "gather",
+    "parseval",
+    "exact",
+    "rounded64",
+    "three_field",
+    "rounded_three_field"
+  )
+)
 run <- args[3]
 capture <- identical(run, "capture")
 library(smallvis)
@@ -14,20 +24,25 @@ out <- if (length(args) >= 4L) file.path(args[4], dataset) else input_dir
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 input <- readRDS(file.path(input_dir, "inputs.rds"))
 method <- list("tsne", repulsion = "fft", fft_backend = "zufft")
-if (variant == "rounded64") {
+rounded <- variant %in% c("rounded64", "rounded_three_field")
+three_field <- variant %in% c("three_field", "rounded_three_field")
+if (rounded) {
   method$fft_kernel_cache <- TRUE
+}
+if (three_field) {
+  method$fft_normalization <- "three-field"
 }
 # Retain the fit's workspace to read counters after timing. Only the exact-width
 # control overrides the public grid policy.
-if (variant %in% c("exact", "rounded64")) {
+if (variant == "exact" || rounded) {
   factory <- smallvis:::zufft_workspace_cpp
   workspace <- NULL
   assignInNamespace(
     "zufft_workspace_cpp",
-    function(kernel_levels) {
+    function(kernel_levels, ...) {
       expected <- if (variant == "exact") -1L else 64L
       stopifnot(is.null(workspace), identical(kernel_levels, expected))
-      workspace <<- factory(if (variant == "exact") 0L else kernel_levels)
+      workspace <<- factory(if (variant == "exact") 0L else kernel_levels, ...)
       workspace
     },
     "smallvis"
@@ -87,7 +102,7 @@ if (capture) {
     row.names = FALSE
   )
   print(result)
-  if (variant %in% c("exact", "rounded64")) {
+  if (variant == "exact" || rounded) {
     counts <- smallvis:::zufft_kernel_cache_stats_cpp(workspace)
     write.csv(
       data.frame(dataset, variant, run, as.list(counts)),

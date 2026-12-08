@@ -1,0 +1,17 @@
+"dataset","variant","run","seconds","kl"
+"mnist","rounded64",1,21.841,2.9817164327803
+"mnist","rounded_three_field",1,21.309,2.98324655716517
+"fashion","rounded_three_field",1,20.64,2.83187210147942
+"fashion","rounded64",1,21.284,2.83015257855062
+"fashion","rounded64",2,21.163,2.83015257855062
+"fashion","rounded_three_field",2,20.766,2.83187210147942
+"mnist","rounded_three_field",2,21.239,2.98324655716517
+"mnist","rounded64",2,21.945,2.9817164327803
+"mnist","rounded64",3,21.924,2.9817164327803
+"mnist","rounded_three_field",3,21.753,2.98324655716517
+"fashion","rounded_three_field",3,20.727,2.83187210147942
+"fashion","rounded64",3,21.184,2.83015257855062
+"fashion","rounded64",4,21.54,2.83015257855062
+"fashion","rounded_three_field",4,21.099,2.83187210147942
+"mnist","rounded_three_field",4,21.264,2.98324655716517
+"mnist","rounded64",4,22.012,2.9817164327803

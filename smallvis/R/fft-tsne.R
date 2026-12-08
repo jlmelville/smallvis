@@ -9,9 +9,14 @@ fft_tsne <- function(
   fft_backend = "stats",
   grid_interval = 1,
   fft_reuse = NULL,
-  fft_kernel_cache = FALSE
+  fft_kernel_cache = FALSE,
+  fft_normalization = "parseval"
 ) {
   levels <- tsne_kernel_levels(fft_kernel_cache)
+  three_field <- tsne_three_field(fft_normalization)
+  if (!missing(fft_normalization) && !identical(fft_backend, "zufft")) {
+    stop("fft_normalization requires fft_backend = 'zufft'")
+  }
   if (fft_kernel_cache && !identical(fft_backend, "zufft")) {
     stop("fft_kernel_cache = TRUE requires fft_backend = 'zufft'")
   }
@@ -21,7 +26,8 @@ fft_tsne <- function(
       grid_interval,
       n_threads,
       fft_reuse,
-      kernel_levels = levels
+      kernel_levels = levels,
+      three_field = three_field
     )
   }
   cauchy_tsne_cost(
@@ -43,9 +49,11 @@ hybrid_tsne <- function(
   theta = 0.35,
   grid_interval = 1,
   fft_reuse = NULL,
-  fft_kernel_cache = FALSE
+  fft_kernel_cache = FALSE,
+  fft_normalization = "parseval"
 ) {
   levels <- tsne_kernel_levels(fft_kernel_cache)
+  three_field <- tsne_three_field(fft_normalization)
   check_fft_grid_options(grid_interval, fft_reuse)
   tree <- mutual_settings(theta, n_threads)
   sums <- tree$sums
@@ -55,7 +63,8 @@ hybrid_tsne <- function(
       n_threads,
       fft_reuse,
       tree$sums,
-      levels
+      levels,
+      three_field
     )
   }
   cauchy_tsne_cost(
@@ -66,6 +75,17 @@ hybrid_tsne <- function(
     n_threads,
     list(repulsion = "hybrid", label = "Hybrid", sums = sums)
   )
+}
+
+tsne_three_field <- function(fft_normalization) {
+  if (
+    !is.character(fft_normalization) ||
+      length(fft_normalization) != 1L ||
+      !fft_normalization %in% c("parseval", "three-field")
+  ) {
+    stop("fft_normalization must be 'parseval' or 'three-field'")
+  }
+  fft_normalization == "three-field"
 }
 
 tsne_kernel_levels <- function(fft_kernel_cache) {
@@ -85,9 +105,10 @@ zufft_tsne_sums <- function(
   n_threads,
   fft_reuse,
   mutual = NULL,
-  kernel_levels = -1L
+  kernel_levels = -1L,
+  three_field = FALSE
 ) {
-  workspace <- zufft_workspace_cpp(kernel_levels)
+  workspace <- zufft_workspace_cpp(kernel_levels, three_field)
   workers <- max(1L, n_threads)
   reuse <- is.null(fft_reuse) || isTRUE(fft_reuse)
   hybrid <- !is.null(mutual)

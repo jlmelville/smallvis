@@ -172,8 +172,10 @@ double parseval_mass(const double *kernel, const double *source, int nx,
 }
 
 struct Workspace {
-  explicit Workspace(int levels) : kernel_levels(levels) {}
+  Workspace(int levels, bool three_field)
+      : kernel_levels(levels), three_field(three_field) {}
   int kernel_levels; // -1 disables caching, 0 uses exact widths.
+  bool three_field;
   std::array<int, 2> kernel_side{};
   double kernel_width = 0;
   std::array<bool, 2> ready{};
@@ -188,11 +190,19 @@ struct Workspace {
       std::vector<double>(size).swap(buffer);
   }
 };
+
+double normalization(long double mass, int n) {
+  const double Z = static_cast<double>(mass) - n;
+  if (!(Z > 0) || !std::isfinite(Z))
+    stop("FFT could not estimate a positive normalization. Reduce "
+         "grid_interval.");
+  return Z;
+}
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP zufft_workspace_cpp(int kernel_levels = -1) {
-  return XPtr<Workspace>(new Workspace(kernel_levels), true);
+SEXP zufft_workspace_cpp(int kernel_levels = -1, bool three_field = false) {
+  return XPtr<Workspace>(new Workspace(kernel_levels, three_field), true);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -227,7 +237,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
            "or use Barnes-Hut.");
     // Free the FFT buffers before the caller allocates the mutual tree.
     if (!ws->real.empty()) {
-      Workspace empty(ws->kernel_levels);
+      Workspace empty(ws->kernel_levels, ws->three_field);
       empty.requests = ws->requests;
       empty.hits = ws->hits;
       *ws = std::move(empty);
@@ -281,23 +291,23 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
     return buffer.data();
   };
 
-  const double *mass_kernel = spectrum(false);
-  spread(ws->real.data(), nx, ny, grid, 0);
-  forward(ws->source.data());
-  const double Z = parseval_mass(mass_kernel, ws->source.data(), nx, ny) - n;
-  if (!(Z > 0) || !std::isfinite(Z))
-    stop("FFT could not estimate a positive normalization. Reduce "
-         "grid_interval.");
-  List result = List::create(_["Z"] = Z);
-  if (mass_only)
-    return result;
+  double Z = 0;
+  if (!ws->three_field) {
+    const double *mass_kernel = spectrum(false);
+    spread(ws->real.data(), nx, ny, grid, 0);
+    forward(ws->source.data());
+    Z = normalization(parseval_mass(mass_kernel, ws->source.data(), nx, ny), n);
+    if (mass_only)
+      return List::create(_["Z"] = Z);
+  }
 
   // The squared kernel acts on the unit, x and y charges for the force.
   Workspace::ensure(ws->potential, n);
   NumericMatrix force = no_init_matrix(n, 2);
+  long double sum_a = 0;
   const double *kernel_data = spectrum(true);
   for (int field = 0; field < 3; ++field) {
-    if (field != 0 || !reuse) {
+    if (field != 0 || ws->three_field || !reuse) {
       spread(ws->real.data(), nx, ny, grid, field);
       forward(ws->source.data());
     }
@@ -316,6 +326,9 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
                    axes + 1, 0, 1, workers));
     gather(ws->real.data(), ws->potential.data(), nx, ny, grid);
     if (field == 0) {
+      if (ws->three_field)
+        for (int i = 0; i < n; ++i)
+          sum_a += ws->potential[i];
       for (int axis = 0; axis < 2; ++axis)
         for (int i = 0; i < n; ++i)
           force(i, axis) = grid.xy[axis][i] * ws->potential[i];
@@ -324,6 +337,17 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
         force(i, field - 1) -= ws->potential[i];
     }
   }
-  result["force"] = force;
+  if (ws->three_field) {
+    // Pair symmetry gives Z = sum(A) + 2 * sum_i y_i . R_i - n, where
+    // A is the squared-kernel unit field and R is the raw repulsive force.
+    long double dot = 0;
+    for (int axis = 0; axis < 2; ++axis)
+      for (int i = 0; i < n; ++i)
+        dot += grid.xy[axis][i] * force(i, axis);
+    Z = normalization(sum_a + 2 * dot, n);
+  }
+  List result = List::create(_["Z"] = Z);
+  if (!mass_only)
+    result["force"] = force;
   return result;
 }
