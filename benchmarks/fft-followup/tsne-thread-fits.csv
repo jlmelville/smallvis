@@ -1,0 +1,12 @@
+"dataset","build","workers","pair","seconds"
+"mnist","baseline",4,1,17.033
+"mnist","stencil",4,1,16.454
+"fashion","stencil",4,1,16.388
+"fashion","baseline",4,1,16.517
+"fashion","baseline",4,2,17.456
+"fashion","stencil",4,2,16.466
+"mnist","stencil",4,2,16.823
+"mnist","baseline",4,2,17.316
+"mnist","baseline",2,1,21.463
+"mnist","baseline",8,1,16.509
+"mnist","baseline",1,1,30.952

@@ -1,0 +1,13 @@
+"dataset","build","workers","pair","seconds","ordinary"
+"mnist","production",4,5,25.112,TRUE
+"mnist","baseline",4,5,25.765,TRUE
+"mnist","baseline",4,5,17.378,FALSE
+"mnist","production",4,5,16.586,FALSE
+"fashion","production",4,5,16.591,FALSE
+"fashion","baseline",4,5,16.944,FALSE
+"fashion","baseline",4,5,25.334,TRUE
+"fashion","production",4,5,25.004,TRUE
+"fashion","production",4,6,25.203,TRUE
+"fashion","baseline",4,6,25.778,TRUE
+"mnist","baseline",4,6,26.773,TRUE
+"mnist","production",4,6,26.585,TRUE
