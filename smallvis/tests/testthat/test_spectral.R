@@ -42,3 +42,10 @@ test_that("spectral initialization accepts sparse affinity matrices", {
     expect_equal(abs(sparse), abs(dense), tolerance = 1e-10)
   }
 })
+
+test_that("normalized spectral starts select RSpectra on sparse graphs", {
+  skip_if_not_installed("RSpectra")
+  local_mocked_bindings(tsmessage = message)
+  affinity <- Matrix::Matrix(x2d(iris[1:10, ]), sparse = TRUE)
+  expect_message(normalized_spectral_init(affinity), "Using RSpectra")
+})

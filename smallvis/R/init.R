@@ -74,9 +74,7 @@ normalized_spectral_init <- function(A, ndim = 2, use_RSpectra = TRUE) {
   Matrix::diag(L) <- 1 + Matrix::diag(L)
 
   if (
-    use_RSpectra &&
-      ndim + 1 < n &&
-      requireNamespace("RSpectra", quietly = TRUE, warn.conflicts = FALSE)
+    use_RSpectra && ndim + 1 < n && requireNamespace("RSpectra", quietly = TRUE)
   ) {
     tsmessage("Using RSpectra for eigenvectors")
     k <- ndim + 1
