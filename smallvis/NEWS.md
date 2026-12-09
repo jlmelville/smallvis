@@ -18,7 +18,10 @@
 * Ordinary UMAP accepts `negative_sample_rate` in the method list for
   degree-weighted repulsion with Python-style kernels. Exact, Barnes-Hut,
   FFT, and mutual-tree evaluation support it. Set `repulsion = "mutual"` for
-  cell–cell evaluation with either UMAP force.
+  cell–cell evaluation with either UMAP force. Set `rebuild_interval = 4`
+  to begin a four-update tree rebuild cycle after the first 100 updates.
+  Set `refit_after` to change when that cycle begins. The default interval
+  of 1 rebuilds the tree on every update.
 
 * Built-in optimizers with a learning rate accept a function of the update number for `eta`.
   Nesterov (`"nag"`) also accepts a function for `mu`. Updates are numbered from 1.

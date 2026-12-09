@@ -680,6 +680,14 @@ traversal when points move rapidly. The default of 1 rebuilds on every
 gradient. Intervals greater than 1 require a gradient-only optimizer such
 as \code{"dbd"}. Scores always use a fresh tree.
 
+Mutual-tree UMAP uses the same \code{rebuild_interval} (default 1).
+Its \code{refit_after} option sets the number of initial gradient updates
+that rebuild every time (default 100). For example, with
+\code{refit_after = 100} and \code{rebuild_interval = 4}, updates 1 through
+100 each rebuild. The periodic cycle builds on updates 101, 105, and so
+on, refitting the tree on the three intervening updates. Set
+\code{refit_after = 0} to start the cycle on update 1.
+
 For two-dimensional t-SNE, \code{repulsion = "hybrid"} uses zufft when
 the padded FFT grid has at most 14 cells per point and at most four
 million cells in total. Otherwise it uses the mutual tree. Each gradient

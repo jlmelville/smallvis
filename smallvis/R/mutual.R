@@ -10,6 +10,20 @@ check_mutual_theta <- function(theta) {
   }
 }
 
+check_mutual_count <- function(value, name, minimum) {
+  if (
+    !is.numeric(value) ||
+      length(value) != 1L ||
+      !is.finite(value) ||
+      value < minimum ||
+      value > .Machine$integer.max ||
+      value != trunc(value)
+  ) {
+    range <- if (minimum == 0L) "nonnegative" else "positive"
+    stop(name, " must be a ", range, " integer")
+  }
+}
+
 mutual_settings <- function(theta, n_threads) {
   check_mutual_theta(theta)
   list(
@@ -30,16 +44,7 @@ mutual_tsne <- function(
   theta = 0.35,
   rebuild_interval = 1L
 ) {
-  if (
-    !is.numeric(rebuild_interval) ||
-      length(rebuild_interval) != 1L ||
-      !is.finite(rebuild_interval) ||
-      rebuild_interval < 1 ||
-      rebuild_interval > .Machine$integer.max ||
-      rebuild_interval != trunc(rebuild_interval)
-  ) {
-    stop("rebuild_interval must be a positive integer")
-  }
+  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
   cost <- cauchy_tsne_cost(
     perplexity,
     inp_kernel,
@@ -161,9 +166,13 @@ mutual_umap <- function(
   n_threads = 0,
   theta = 0.5,
   nn = "approximate",
-  negative_sample_rate = NULL
+  negative_sample_rate = NULL,
+  rebuild_interval = 1L,
+  refit_after = 100L
 ) {
   check_mutual_theta(theta)
+  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
+  check_mutual_count(refit_after, "refit_after", 0L)
   cost <- bhumap(
     perplexity,
     inp_kernel,
@@ -182,6 +191,13 @@ mutual_umap <- function(
   method <- if (sampled) "sampled_umap" else "umap"
   stabilization <- if (sampled) 0.001 else eps + gr_eps
   evaluate <- function(cost, Y, gradient) {
+    if (gradient && rebuild_interval > 1L && is.null(cost$mutual_workspace)) {
+      cost$mutual_workspace <- mutual_workspace_cpp(
+        rebuild_interval,
+        umap = TRUE,
+        refit_after = refit_after
+      )
+    }
     field <- mutual_umap_field_cpp(
       Y,
       theta,
@@ -190,7 +206,8 @@ mutual_umap <- function(
       cost$b,
       stabilization,
       eps,
-      gradient
+      gradient,
+      cost$mutual_workspace
     )
     bernoulli_finish(
       cost,
@@ -212,6 +229,6 @@ mutual_umap <- function(
     cost$pfn <- function(cost, Y) evaluate(cost, Y, FALSE)
   }
   cost$repulsion <- "mutual"
-  cost$gradient_only <- cost$gradient_only || theta > 0
+  cost$gradient_only <- cost$gradient_only || theta > 0 || rebuild_interval > 1L
   cost
 }

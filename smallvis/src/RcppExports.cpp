@@ -608,12 +608,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // mutual_workspace_cpp
-SEXP mutual_workspace_cpp(int rebuild_interval);
-RcppExport SEXP _smallvis_mutual_workspace_cpp(SEXP rebuild_intervalSEXP) {
+SEXP mutual_workspace_cpp(int rebuild_interval, bool umap, int refit_after);
+RcppExport SEXP _smallvis_mutual_workspace_cpp(SEXP rebuild_intervalSEXP, SEXP umapSEXP, SEXP refit_afterSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< int >::type rebuild_interval(rebuild_intervalSEXP);
-    rcpp_result_gen = Rcpp::wrap(mutual_workspace_cpp(rebuild_interval));
+    Rcpp::traits::input_parameter< bool >::type umap(umapSEXP);
+    Rcpp::traits::input_parameter< int >::type refit_after(refit_afterSEXP);
+    rcpp_result_gen = Rcpp::wrap(mutual_workspace_cpp(rebuild_interval, umap, refit_after));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -632,8 +634,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // mutual_umap_field_cpp
-SEXP mutual_umap_field_cpp(const NumericMatrix& Y, double theta, int n_threads, double a, double b, double stabilization, double eps, bool gradient);
-RcppExport SEXP _smallvis_mutual_umap_field_cpp(SEXP YSEXP, SEXP thetaSEXP, SEXP n_threadsSEXP, SEXP aSEXP, SEXP bSEXP, SEXP stabilizationSEXP, SEXP epsSEXP, SEXP gradientSEXP) {
+SEXP mutual_umap_field_cpp(const NumericMatrix& Y, double theta, int n_threads, double a, double b, double stabilization, double eps, bool gradient, SEXP workspace);
+RcppExport SEXP _smallvis_mutual_umap_field_cpp(SEXP YSEXP, SEXP thetaSEXP, SEXP n_threadsSEXP, SEXP aSEXP, SEXP bSEXP, SEXP stabilizationSEXP, SEXP epsSEXP, SEXP gradientSEXP, SEXP workspaceSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
@@ -644,7 +646,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type stabilization(stabilizationSEXP);
     Rcpp::traits::input_parameter< double >::type eps(epsSEXP);
     Rcpp::traits::input_parameter< bool >::type gradient(gradientSEXP);
-    rcpp_result_gen = Rcpp::wrap(mutual_umap_field_cpp(Y, theta, n_threads, a, b, stabilization, eps, gradient));
+    Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
+    rcpp_result_gen = Rcpp::wrap(mutual_umap_field_cpp(Y, theta, n_threads, a, b, stabilization, eps, gradient, workspace));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -720,9 +723,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 6},
     {"_smallvis_ibumap_attraction_cpp", (DL_FUNC) &_smallvis_ibumap_attraction_cpp, 10},
     {"_smallvis_ibumap_update_cpp", (DL_FUNC) &_smallvis_ibumap_update_cpp, 7},
-    {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 1},
+    {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 3},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
-    {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 8},
+    {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 9},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 8},
     {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 6},
     {NULL, NULL, 0}

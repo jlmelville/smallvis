@@ -347,32 +347,47 @@ private:
   }
 };
 
-struct MutualWorkspace {
-  explicit MutualWorkspace(int interval) : interval(interval) {}
+template <typename Interaction> struct MutualWorkspace {
+  MutualWorkspace(int interval, int refit_after)
+      : interval(interval), cycle_step(-refit_after) {}
   const int interval;
-  int age = 0;
-  std::unique_ptr<MutualTree<CauchyInteraction>> tree;
+  // Negative steps rebuild during warmup. Step zero builds the first tree
+  // in each periodic cycle, and positive steps refit it.
+  int cycle_step;
+  std::unique_ptr<MutualTree<Interaction>> tree;
 
-  List gradient(const NumericMatrix &Y, double theta, int threads) {
-    if (age == 0) {
+  List gradient(const NumericMatrix &Y, double theta, int threads,
+                Interaction kernel = {}) {
+    if (cycle_step <= 0) {
       tree.reset();
-      tree = std::make_unique<MutualTree<CauchyInteraction>>(Y);
+      tree = std::make_unique<MutualTree<Interaction>>(Y, kernel);
     } else {
       tree->refit(Y);
     }
-    List result = tree->evaluate<true>(theta, threads);
-    age = (age + 1) % interval;
+    List result = tree->template evaluate<true>(theta, threads);
+    if (++cycle_step == interval)
+      cycle_step = 0;
     return result;
   }
 };
+using CauchyWorkspace = MutualWorkspace<CauchyInteraction>;
+using UmapWorkspace = MutualWorkspace<UmapInteraction>;
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP mutual_workspace_cpp(int rebuild_interval) {
+SEXP mutual_workspace_cpp(int rebuild_interval, bool umap = false,
+                          int refit_after = 0) {
   if (rebuild_interval < 1)
     Rcpp::stop("rebuild_interval must be a positive integer");
-  return Rcpp::XPtr<MutualWorkspace>(new MutualWorkspace(rebuild_interval),
-                                     true, Rf_install("smallvis_mutual"));
+  if (refit_after < 0)
+    Rcpp::stop("refit_after must be a nonnegative integer");
+  if (umap)
+    return Rcpp::XPtr<UmapWorkspace>(
+        new UmapWorkspace(rebuild_interval, refit_after), true,
+        Rf_install("smallvis_mutual_umap"));
+  return Rcpp::XPtr<CauchyWorkspace>(
+      new CauchyWorkspace(rebuild_interval, refit_after), true,
+      Rf_install("smallvis_mutual"));
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -388,7 +403,7 @@ List mutual_cauchy_cpp(const NumericMatrix &Y, double theta, bool mass_only,
     if (TYPEOF(workspace) != EXTPTRSXP ||
         R_ExternalPtrTag(workspace) != Rf_install("smallvis_mutual"))
       Rcpp::stop("Invalid mutual tree workspace");
-    Rcpp::XPtr<MutualWorkspace> state(workspace);
+    Rcpp::XPtr<CauchyWorkspace> state(workspace);
     return state->gradient(Y, theta, n_threads);
   }
   MutualTree<CauchyInteraction> tree(Y);
@@ -399,10 +414,18 @@ List mutual_cauchy_cpp(const NumericMatrix &Y, double theta, bool mass_only,
 // [[Rcpp::export(rng = false)]]
 SEXP mutual_umap_field_cpp(const NumericMatrix &Y, double theta, int n_threads,
                            double a, double b, double stabilization, double eps,
-                           bool gradient) {
+                           bool gradient, SEXP workspace = R_NilValue) {
   if (Y.ncol() != 2 || Y.nrow() < 2)
     Rcpp::stop("Mutual tree requires at least two points in two dimensions");
-  MutualTree<UmapInteraction> tree(Y, {a, b, stabilization, eps});
+  const UmapInteraction kernel{a, b, stabilization, eps};
+  if (gradient && workspace != R_NilValue) {
+    if (TYPEOF(workspace) != EXTPTRSXP ||
+        R_ExternalPtrTag(workspace) != Rf_install("smallvis_mutual_umap"))
+      Rcpp::stop("Invalid UMAP mutual tree workspace");
+    Rcpp::XPtr<UmapWorkspace> state(workspace);
+    return state->gradient(Y, theta, n_threads, kernel)["force"];
+  }
+  MutualTree<UmapInteraction> tree(Y, kernel);
   if (gradient)
     return tree.evaluate<true>(theta, n_threads)["force"];
   return tree.evaluate<false>(theta, n_threads)["Z"];

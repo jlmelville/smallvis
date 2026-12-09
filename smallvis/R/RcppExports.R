@@ -145,16 +145,16 @@ ibumap_update_cpp <- function(Y, attraction, field, degree, damping, alpha, nega
     .Call(`_smallvis_ibumap_update_cpp`, Y, attraction, field, degree, damping, alpha, negative_sample_rate)
 }
 
-mutual_workspace_cpp <- function(rebuild_interval) {
-    .Call(`_smallvis_mutual_workspace_cpp`, rebuild_interval)
+mutual_workspace_cpp <- function(rebuild_interval, umap = FALSE, refit_after = 0L) {
+    .Call(`_smallvis_mutual_workspace_cpp`, rebuild_interval, umap, refit_after)
 }
 
 mutual_cauchy_cpp <- function(Y, theta, mass_only, n_threads = 0L, workspace = NULL) {
     .Call(`_smallvis_mutual_cauchy_cpp`, Y, theta, mass_only, n_threads, workspace)
 }
 
-mutual_umap_field_cpp <- function(Y, theta, n_threads, a, b, stabilization, eps, gradient) {
-    .Call(`_smallvis_mutual_umap_field_cpp`, Y, theta, n_threads, a, b, stabilization, eps, gradient)
+mutual_umap_field_cpp <- function(Y, theta, n_threads, a, b, stabilization, eps, gradient, workspace = NULL) {
+    .Call(`_smallvis_mutual_umap_field_cpp`, Y, theta, n_threads, a, b, stabilization, eps, gradient, workspace)
 }
 
 find_beta_knn_cpp <- function(knn_distances, knn_indices, perplexity = 15, tol = 1e-5, max_tries = 50L, ret_sparse = FALSE, n_threads = 1L, shift_rows = FALSE) {

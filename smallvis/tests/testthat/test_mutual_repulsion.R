@@ -115,6 +115,16 @@ test_that("mutual tree rejects incompatible controls before graph setup", {
     )
   }
   expect_error(
+    run(list("umap", repulsion = "mutual", rebuild_interval = 0)),
+    "rebuild_interval must be a positive integer"
+  )
+  for (after in list(-1, 0.5, Inf, NA_integer_, TRUE, c(1, 2), 2^31)) {
+    expect_error(
+      run(list("umap", repulsion = "mutual", refit_after = after)),
+      "refit_after must be a nonnegative integer"
+    )
+  }
+  expect_error(
     run(list("tee", repulsion = "mutual", rebuild_interval = 4)),
     "Unknown method option"
   )
@@ -162,11 +172,43 @@ test_that("mutual refits update geometry and rebuild on the scheduled gradient",
   }
 })
 
-test_that("each mutual t-SNE start owns its gradient tree", {
+test_that("UMAP scores leave immediate and delayed refit schedules untouched", {
+  i <- seq_len(256L)
+  Y <- cbind(i %% 6 + sin(i), i %% 4 + cos(i))
+  graph <- Matrix::bandSparse(length(i), k = 1L, symmetric = TRUE)
+  prepare <- function(...) {
+    smallvis_run(
+      graph,
+      method = list("umap", repulsion = "mutual", ...),
+      inp_kernel = "precomputed",
+      Y_init = Y,
+      prepare_only = TRUE,
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )$cost_fn
+  }
+  fresh <- prepare()
+  for (after in c(0L, 2L)) {
+    cost <- prepare(refit_after = after, rebuild_interval = 3L)
+    for (update in seq_len(7L)) {
+      moved <- Y[(i + update) %% length(i) + 1L, ]
+      cost <- cost$gr(cost, moved)
+      reference <- fresh$gr(fresh, moved)$G
+      if (update <= after || (update - after - 1L) %% 3L == 0L) {
+        expect_identical(cost$G, reference)
+      } else {
+        expect_gt(max(abs(cost$G - reference)), 1e-8)
+      }
+      cost <- cost$pfn(cost, moved)
+      expect_identical(cost$pcost, fresh$pfn(fresh, moved)$pcost)
+    }
+  }
+})
+
+test_that("each mutual t-SNE or UMAP start owns its gradient tree", {
   i <- seq_len(128)
   args <- list(
     X = cbind(sin(i), cos(i), i),
-    method = list("tsne", repulsion = "mutual", rebuild_interval = 4),
     perplexity = 4,
     nn = "exact",
     n_threads = 1L,
@@ -176,28 +218,34 @@ test_that("each mutual t-SNE start owns its gradient tree", {
     ret_extra = TRUE,
     verbose = FALSE
   )
-  starts <- list()
-  set.seed(42)
-  runs <- do.call(
-    smallvis_rep,
-    c(
-      args,
-      list(
-        nrep = 2,
-        keep_all = TRUE,
-        epoch_callback = function(Y, iter) {
-          if (iter == 0) starts[[length(starts) + 1L]] <<- Y
-        }
+  for (method in list(
+    list("tsne", repulsion = "mutual", rebuild_interval = 4),
+    list("umap", repulsion = "mutual", rebuild_interval = 3, refit_after = 2)
+  )) {
+    args$method <- method
+    starts <- list()
+    set.seed(42)
+    runs <- do.call(
+      smallvis_rep,
+      c(
+        args,
+        list(
+          nrep = 2,
+          keep_all = TRUE,
+          epoch_callback = function(Y, iter) {
+            if (iter == 0) starts[[length(starts) + 1L]] <<- Y
+          }
+        )
       )
     )
-  )
-  for (i in seq_along(runs)) {
-    fit <- do.call(
-      smallvis,
-      c(args, list(Y_init = starts[[i]], epoch_callback = FALSE))
-    )
-    expect_identical(runs[[i]]$Y, fit$Y)
-    expect_identical(runs[[i]]$costs, fit$costs)
+    for (i in seq_along(runs)) {
+      fit <- do.call(
+        smallvis,
+        c(args, list(Y_init = starts[[i]], epoch_callback = FALSE))
+      )
+      expect_identical(runs[[i]]$Y, fit$Y)
+      expect_identical(runs[[i]]$costs, fit$costs)
+    }
   }
 })
 
