@@ -71,7 +71,8 @@ fft_umap <- function(
   nn = "approximate",
   fft_backend = "stats",
   grid_interval = 1,
-  fft_reuse = NULL
+  fft_reuse = NULL,
+  negative_sample_rate = NULL
 ) {
   fft <- fft_settings(fft_backend, grid_interval, n_threads, fft_reuse)
   cost <- bhumap(
@@ -85,9 +86,11 @@ fft_umap <- function(
     row_weight,
     n_threads,
     theta = 0,
-    nn = nn
+    nn = nn,
+    negative_sample_rate = negative_sample_rate
   )
-  fft_bernoulli_cost(cost, fft, "umap", eps, gr_eps, 1, n_threads)
+  method <- if (is.null(negative_sample_rate)) "umap" else "sampled_umap"
+  fft_bernoulli_cost(cost, fft, method, eps, gr_eps, 1, n_threads)
 }
 
 fft_bernoulli_cost <- function(
@@ -107,13 +110,16 @@ fft_bernoulli_cost <- function(
       fn <- if (gradient) exact_gradient else exact_score
       return(fn(cost, Y))
     }
-    a <- if (method == "umap") cost$a else 1
-    b <- if (method == "umap") cost$b else 1
+    a <- if (method %in% c("umap", "sampled_umap")) cost$a else 1
+    b <- if (method %in% c("umap", "sampled_umap")) cost$b else 1
     # The log-complement objective is sharper than the stabilized force.
     radius <- (if (gradient) 1.5 else 2) * grid$width
     if (gradient) {
       # On a fine grid, the stabilized force is already smooth at grid scale.
       stabilization <- if (method == "largevis") gr_eps else gr_eps + eps
+      if (method == "sampled_umap") {
+        stabilization <- 0.001
+      }
       scale <- min(sqrt(stabilization), a^(-0.5 / b))
       if (grid$width <= 0.1 * scale) {
         radius <- 0
@@ -149,7 +155,8 @@ fft_bernoulli_cost <- function(
       b,
       gamma,
       radius,
-      n_threads
+      n_threads,
+      cost$head_weight
     )
     if (gradient) {
       cost$G <- 4 * result
@@ -158,7 +165,9 @@ fft_bernoulli_cost <- function(
     }
     cost
   }
-  cost$pfn <- function(cost, Y) evaluate(cost, Y, gradient = FALSE)
+  if (!is.null(exact_score)) {
+    cost$pfn <- function(cost, Y) evaluate(cost, Y, gradient = FALSE)
+  }
   cost$gr <- function(cost, Y) evaluate(cost, Y, gradient = TRUE)
   use_repulsion_cost(cost, fft)
 }

@@ -25,18 +25,20 @@ a <- as.numeric(args[4L])
 b <- as.numeric(args[5L])
 gc()
 elapsed <- system.time(
-  result <- ibumap(
+  result <- smallvis(
     g,
-    Y,
-    n_epochs = 200L,
-    repulsion_schedule = schedule,
-    repulsion = "fft",
-    fft_backend = args[6L],
-    a = a,
-    b = b,
-    learning_rate = 1,
-    repulsion_strength = 1,
-    negative_sample_rate = 5
+    inp_kernel = "precomputed",
+    Y_init = Y,
+    max_iter = 200L,
+    method = list(
+      "ibumap",
+      repulsion_schedule = schedule,
+      fft_backend = args[6L],
+      a = a,
+      b = b
+    ),
+    epoch_callback = FALSE,
+    verbose = FALSE
   )
 )[["elapsed"]]
 stopifnot(all(is.finite(result)), identical(dim(result), c(n, 2L)))

@@ -1,3 +1,29 @@
+ib_graph_fit <- function(
+  graph,
+  init,
+  n_epochs = 200L,
+  repulsion_schedule = "constant",
+  ...,
+  n_threads = 1L,
+  repulsion = "fft"
+) {
+  smallvis(
+    graph,
+    Y_init = init,
+    max_iter = n_epochs,
+    inp_kernel = "precomputed",
+    method = list(
+      "ibumap",
+      repulsion_schedule = repulsion_schedule,
+      repulsion = repulsion,
+      ...
+    ),
+    n_threads = n_threads,
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+}
+
 ib_fixture <- function(schedule) {
   path <- test_path("fixtures", "ibumap")
   edges <- utils::read.csv(file.path(path, "edges.csv"))
@@ -123,7 +149,7 @@ test_that("zufft-bilinear halves the adaptive grid before computing its width", 
     # The constant schedule's first update is repulsion only.
     displacement <- field * weight
     expect_lt(max(sqrt(rowSums(displacement^2))), 4)
-    result <- ibumap(
+    result <- ib_graph_fit(
       g,
       Y,
       n_epochs = 1,
@@ -156,7 +182,7 @@ for (backend in c("stats", "zufft")) {
         r <- f$trace
         init <- as.matrix(r[r$epoch == 0, c("x", "y")])
         observed <- list()
-        result <- ibumap(
+        result <- ib_graph_fit(
           f$graph,
           init,
           6,
@@ -202,12 +228,12 @@ test_that("ibUMAP prunes before degree weighting and clips attraction by axis", 
   expect_equal(attr$displacement[1L, ], c(2, 1 / 1.101))
   expect_equal(attr$displacement[2L, ], -attr$displacement[1L, ])
   # Direct summation also runs through the public epoch update.
-  direct <- ibumap(g, Y, 1, repulsion = "direct", negative_sample_rate = 1)
+  direct <- ib_graph_fit(g, Y, 1, repulsion = "exact", negative_sample_rate = 1)
   rep <- ibumap_direct(Y, 1.57694346046584, 0.8950608779639974, 1)
   expect_equal(direct, Y + rep * (state$degree / 6), tolerance = 1e-12)
-  expect_error(ibumap(as.matrix(g), Y), "sparse")
-  expect_error(ibumap(Matrix::triu(g), Y), "symmetric")
-  expect_error(ibumap(g, Y[, 1L]), "N-by-2")
+  expect_error(ib_graph_fit(as.matrix(g), Y), "sparse")
+  expect_error(ib_graph_fit(Matrix::triu(g), Y), "symmetric")
+  expect_error(ib_graph_fit(g, Y[, 1L, drop = FALSE]), "Y_init matrix")
 })
 
 test_that("ibUMAP worker counts preserve zufft fits and the event calendar", {
@@ -216,9 +242,39 @@ test_that("ibUMAP worker counts preserve zufft fits and the event calendar", {
   Y <- as.matrix(f$trace[f$trace$epoch == 0, c("x", "y")])
   for (mode in c("zufft", "zufft-bilinear")) {
     fit <- function(workers) {
-      ibumap(f$graph, Y, 6L, "event", fft_backend = mode, n_threads = workers)
+      ib_graph_fit(
+        f$graph,
+        Y,
+        6L,
+        "event",
+        fft_backend = mode,
+        n_threads = workers
+      )
     }
     expect_identical(fit(2L), fit(1L))
   }
-  expect_error(ibumap(f$graph, Y, n_threads = 1.5), "n_threads")
+  expect_error(ib_graph_fit(f$graph, Y, n_threads = 1.5), "n_threads")
+})
+
+test_that("ibUMAP builds reusable fuzzy graphs through smallvis", {
+  X <- as.matrix(iris[1:30, 1:4])
+  Y <- X[, 1:2]
+  args <- list(
+    method = list("ibumap", repulsion = "exact"),
+    Y_init = Y,
+    max_iter = 5,
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+  graph_fit <- do.call(
+    smallvis,
+    c(list(X = X, perplexity = 6, nn = "exact", ret_extra = "P"), args)
+  )
+  replay <- do.call(
+    smallvis,
+    c(list(X = graph_fit$P, inp_kernel = "precomputed"), args)
+  )
+  expect_identical(replay, graph_fit$Y)
+  expect_null(graph_fit$costs)
+  expect_false("ibumap" %in% getNamespaceExports("smallvis"))
 })

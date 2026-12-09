@@ -16,7 +16,7 @@ evaluation times, library versions, and authors-to-port neighborhood overlap.
 The launcher needs Bash, git, uv, R with the smallvis Imports installed, and build tools for R and
 Python C++ extensions. Python runs the experiment and fixture generator. The R layout
 uses the built-in `stats` FFT by default. For example, with smallvis installed, run
-`smallvis::ibumap(graph, init, n_epochs = 200, repulsion_schedule = "constant")` in R.
+`smallvis::smallvis(graph, inp_kernel = "precomputed", Y_init = init, method = "ibumap")` in R.
 
 To benchmark the specialized one-thread zufft evaluator, install the optional R package `zufft`
 and run the same comparison with

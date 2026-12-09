@@ -10,14 +10,15 @@ umap <- function(
   eps = 1e-9,
   row_weight = NULL,
   n_threads = 0,
-  use_cpp = FALSE
+  use_cpp = FALSE,
+  negative_sample_rate = NULL
 ) {
   if (!is.null(row_weight)) {
     row_normalize <- row_weight
   } else {
     row_normalize <- FALSE
   }
-  lreplace(
+  cost <- lreplace(
     tsne(perplexity, use_cpp = use_cpp, n_threads = n_threads),
     gradient_only = gr_eps != 0,
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
@@ -65,6 +66,17 @@ umap <- function(
     gr = function(cost, Y) {
       cost <- cost_update(cost, Y)
 
+      if (!is.null(cost$head_weight)) {
+        s <- cost$D2
+        u <- cost$a * s^cost$b
+        attraction <- (cost$b * u / (1 + u)) / s
+        attraction[s == 0] <- 0
+        repulsion <- cost$b * cost$W / (s + 0.001)
+        cost$G <- 4 *
+          (k2g(Y, cost$P * attraction) -
+            cost$head_weight * k2g(Y, repulsion))
+        return(cost)
+      }
       cost$G <- k2g(
         Y,
         4 * (cost$b / (cost$D2 + cost$eps + gr_eps)) * (cost$P - cost$W)
@@ -84,6 +96,25 @@ umap <- function(
     },
     export = cost_export
   )
+  umap_sampled_cost(cost, negative_sample_rate)
+}
+
+umap_sampled_cost <- function(cost, rate) {
+  if (is.null(rate)) {
+    return(cost)
+  }
+  if (!is.numeric(rate) || length(rate) != 1L || !is.finite(rate) || rate < 0) {
+    stop("negative_sample_rate must be a finite nonnegative number")
+  }
+  cost$pfn <- NULL
+  cost$exaggerate <- NULL
+  cost$gradient_only <- TRUE
+  cost$cache_input <- function(cost) {
+    # Symmetric positive edges move both endpoints. A negative moves its head.
+    cost$head_weight <- (rate / (2 * nrow(cost$P))) * Matrix::colSums(cost$P)
+    cost
+  }
+  cost
 }
 
 # UMAP with the output kernel fixed to the t-distribution

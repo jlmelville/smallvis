@@ -3,9 +3,6 @@
 * Zufft t-SNE uses the requested workers for interpolation weights and field
   gathers on layouts with at least 49,152 points.
 
-* `ibumap()` accepts `n_threads` for scheduled attraction and both zufft FFT
-  modes. It uses one worker by default.
-
 * Zufft t-SNE accepts `fft_normalization = "three-field"` in the method list
   to derive its normalizer from the repulsive fields. The default is
   `"parseval"`. Either normalizer can use the kernel cache.
@@ -14,9 +11,13 @@
   blend cached kernel spectra on the unrounded particle grid. The default
   uses exact-width Parseval normalization.
 
-* `ibumap()` embeds a supplied fuzzy graph from fixed coordinates with the CPU ibUMAP optimizer.
-  Use `fft_backend = "zufft-bilinear"` for bilinear interpolation on half the adaptive
-  number of boxes per axis. The default uses single-bin interpolation.
+* Use `method = "ibumap"` in `smallvis()` for synchronous ibUMAP.
+  It accepts feature data, saved neighbors, or a sparse fuzzy graph with
+  `inp_kernel = "precomputed"`. Use `fft_backend = "zufft-bilinear"` in the
+  method list for bilinear interpolation on half the adaptive grid.
+* Ordinary UMAP accepts `negative_sample_rate` in the method list for
+  degree-weighted repulsion with Python-style kernels. Exact, Barnes-Hut,
+  and FFT evaluation support it.
 
 * Built-in optimizers with a learning rate accept a function of the update number for `eta`.
   Nesterov (`"nag"`) also accepts a function for `mu`. Updates are numbered from 1.

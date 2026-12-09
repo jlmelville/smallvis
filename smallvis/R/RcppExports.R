@@ -37,8 +37,8 @@ fft_bernoulli_grid_cpp <- function(d2, method, eps, gr_eps, a, b, radius, gradie
     .Call(`_smallvis_fft_bernoulli_grid_cpp`, d2, method, eps, gr_eps, a, b, radius, gradient, n_threads)
 }
 
-fft_bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads) {
-    .Call(`_smallvis_fft_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads)
+fft_bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight = NULL) {
+    .Call(`_smallvis_fft_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight)
 }
 
 bh_largevis_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gamma, gr_eps) {
@@ -57,8 +57,8 @@ bh_tumap_score_cpp <- function(indices, indptr, P_data, embedding, theta, n_thre
     .Call(`_smallvis_bh_tumap_score_cpp`, indices, indptr, P_data, embedding, theta, n_threads, eps)
 }
 
-bh_umap_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b) {
-    .Call(`_smallvis_bh_umap_gradient_cpp`, indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b)
+bh_umap_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b, head_weight = NULL) {
+    .Call(`_smallvis_bh_umap_gradient_cpp`, indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b, head_weight)
 }
 
 bh_umap_score_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, eps, a, b) {

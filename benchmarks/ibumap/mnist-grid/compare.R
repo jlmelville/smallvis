@@ -16,13 +16,22 @@ clip <- function(repel, alpha) {
 rel_error <- function(estimate, truth) {
   sqrt(sum((estimate - truth)^2) / sum(truth^2))
 }
-with_field <- function(field) {
-  fit <- smallvis::ibumap
-  environment(fit) <- list2env(
-    list(ibumap_fft = field),
-    parent = environment(fit)
+fit_graph <- function(backend) {
+  smallvis(
+    input$graph,
+    inp_kernel = "precomputed",
+    Y_init = input$init,
+    method = list("ibumap", fft_backend = backend),
+    epoch_callback = FALSE,
+    verbose = FALSE
   )
-  fit
+}
+with_field <- function(field, backend) {
+  testthat::with_mocked_bindings(
+    fit_graph(backend),
+    ibumap_fft = field,
+    .package = "smallvis"
+  )
 }
 native <- smallvis:::ibumap_zufft_field_cpp
 
@@ -77,15 +86,16 @@ capture_trajectory <- function() {
     ),
     parent = environment(observed_fft)
   )
+  weight <- 5 *
+    smallvis:::ibumap_graph(input$graph, 200L)$degree /
+    (2 * nrow(input$init))
+  epoch <- -1L
   capture <- function(Y, ...) {
-    caller <- parent.frame(2L)
-    # field(Y) in ibumap closes over the optimizer frame.
-    epoch <- caller$epoch
-    alpha <- caller$alpha
-    stopifnot(length(epoch) == 1L, length(alpha) == 1L)
+    epoch <<- epoch + 1L
+    alpha <- 1 - max(0, epoch - 1L) / 200
     frames[[epoch + 1L]] <<- Y
     raw <- observed_fft(Y, ...)
-    norm <- sqrt(rowSums((raw * (alpha * caller$weight))^2))
+    norm <- sqrt(rowSums((raw * (alpha * weight))^2))
     records[[epoch + 1L]] <<- data.frame(
       epoch = epoch,
       alpha = alpha,
@@ -97,7 +107,7 @@ capture_trajectory <- function() {
     raw
   }
   backend <- if (fashion) "zufft" else "stats"
-  result <- with_field(capture)(input$graph, input$init, fft_backend = backend)
+  result <- with_field(capture, backend)
   frames[[201]] <- result
   saved <- "benchmarks/ibumap/cache/local-mnist/embedding.rds"
   if (!fashion && file.exists(saved)) {
@@ -235,16 +245,16 @@ if (replay_only) {
 fit_variant <- function(id) {
   if (id %in% c("single-162", "bilinear-81")) {
     backend <- if (id == "single-162") "zufft" else "zufft-bilinear"
-    return(smallvis::ibumap(input$graph, input$init, fft_backend = backend))
+    return(fit_graph(backend))
   }
   variant <- design[match(id, design$id), ]
   fixed_field <- function(Y, a, b, gamma, transform, workspace, ...) {
     evaluate(Y, variant, workspace)
   }
-  with_field(fixed_field)(input$graph, input$init, fft_backend = "zufft")
+  with_field(fixed_field, "zufft")
 }
 # Warm the evaluator and keep trajectory capture, scoring, and plots outside fit timing.
-plain <- smallvis::ibumap(input$graph, input$init, fft_backend = "zufft")
+plain <- fit_graph("zufft")
 if (fashion) {
   stopifnot(identical(plain, frames[["200"]]))
   invisible(fit_variant("bilinear-81"))

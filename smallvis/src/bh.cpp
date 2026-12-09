@@ -110,6 +110,35 @@ template <bool Student> struct UmapKernel {
   double eps;
 };
 
+// Python UMAP updates both endpoints of a positive edge. Its negative
+// samples update only the anchor and use the stabilized base repulsion.
+struct SampledUmapKernel : UmapKernel<false> {
+  SampledUmapKernel(double a, double b) : UmapKernel<false>(a, b, 0.001, 0) {}
+  double slope(double d2) const {
+    if (d2 == 0)
+      return 0.0;
+    const double u = a * std::pow(d2, b);
+    return (b / d2) * (u / (1.0 + u));
+  }
+};
+
+void scale_repulsion(std::vector<double> &force, double scale,
+                     Nullable<NumericVector> head_weight) {
+  if (head_weight.isNull()) {
+    for (auto &value : force)
+      value *= scale;
+    return;
+  }
+  const NumericVector weight(head_weight);
+  if (static_cast<std::size_t>(weight.size()) != force.size() / 2)
+    stop("Expected one repulsion weight per observation");
+  for (R_xlen_t i = 0; i < weight.size(); ++i) {
+    const double factor = scale * weight[i];
+    force[2 * i] *= factor;
+    force[2 * i + 1] *= factor;
+  }
+}
+
 template <typename Accumulate>
 void visit_bh(const smallvis::QuadTree::Node &node, double x, double y,
               double theta2, bool contains_query, Accumulate &accumulate) {
@@ -238,7 +267,8 @@ NumericMatrix
 bh_gradient(const IntegerVector &indices, const IntegerVector &indptr,
             const NumericVector &P_data, const NumericMatrix &embedding,
             double theta, double eps, std::size_t n_threads, Kernel kernel,
-            double repulsion) {
+            double repulsion,
+            Nullable<NumericVector> head_weight = R_NilValue) {
   if (embedding.ncol() != 2) {
     stop("Barnes-Hut requires two output dimensions");
   }
@@ -262,9 +292,7 @@ bh_gradient(const IntegerVector &indices, const IntegerVector &indptr,
       value /= Z;
     }
   } else {
-    for (auto &value : gradient) {
-      value *= repulsion;
-    }
+    scale_repulsion(gradient, repulsion, head_weight);
   }
 
   sparse_attraction(rows.data(), offsets.data(), probabilities.data(), Y,
@@ -659,6 +687,8 @@ auto with_bernoulli_kernel(const std::string &method, double eps, double gr_eps,
   if (method == "umap") {
     return evaluate(UmapKernel<false>(a, b, gr_eps, eps));
   }
+  if (method == "sampled_umap")
+    return evaluate(SampledUmapKernel(a, b));
   stop("Unknown FFT Bernoulli kernel");
 }
 
@@ -981,7 +1011,8 @@ SEXP fft_bernoulli_finish_cpp(
     const NumericVector &P_data, const NumericMatrix &embedding,
     Nullable<NumericMatrix> grid_force, double grid_mass,
     const std::string &method, double eps, double gr_eps, double a, double b,
-    double gamma, double radius, std::size_t n_threads) {
+    double gamma, double radius, std::size_t n_threads,
+    Nullable<NumericVector> head_weight = R_NilValue) {
   const auto Y = as<std::vector<double>>(transpose(embedding));
   return with_bernoulli_kernel(
       method, eps, gr_eps, a, b, [&](const auto &kernel) -> SEXP {
@@ -991,9 +1022,7 @@ SEXP fft_bernoulli_finish_cpp(
           const NumericMatrix force(grid_force);
           auto result = as<std::vector<double>>(transpose(force));
           bernoulli_near_pairs(Y, radius, n_threads, split, result);
-          for (auto &value : result) {
-            value *= -gamma;
-          }
+          scale_repulsion(result, -gamma, head_weight);
           sparse_attraction(indices.begin(), indptr.begin(), P_data.begin(), Y,
                             n_threads, kernel, result);
           NumericMatrix gradient(2, embedding.nrow(), result.begin());
@@ -1061,12 +1090,15 @@ double bh_tumap_score_cpp(const IntegerVector &indices,
 }
 
 // [[Rcpp::export]]
-NumericMatrix bh_umap_gradient_cpp(const IntegerVector &indices,
-                                   const IntegerVector &indptr,
-                                   const NumericVector &P_data,
-                                   const NumericMatrix &embedding, double theta,
-                                   int n_threads, double gr_eps, double eps,
-                                   double a, double b) {
+NumericMatrix bh_umap_gradient_cpp(
+    const IntegerVector &indices, const IntegerVector &indptr,
+    const NumericVector &P_data, const NumericMatrix &embedding, double theta,
+    int n_threads, double gr_eps, double eps, double a, double b,
+    Nullable<NumericVector> head_weight = R_NilValue) {
+  if (head_weight.isNotNull())
+    return bh_gradient<false>(indices, indptr, P_data, embedding, theta, 0.0,
+                              n_threads, SampledUmapKernel(a, b), 1.0,
+                              head_weight);
   return bh_gradient<false>(indices, indptr, P_data, embedding, theta, 0.0,
                             n_threads, UmapKernel<false>(a, b, gr_eps, eps),
                             1.0);
