@@ -10,7 +10,8 @@ smallvis_perpstep(step_iter = 250, ...)
 \item{step_iter}{Nonnegative whole number of iterations for perplexity
 stepping. Zero skips stepping. A positive budget must allow at least one
 iteration per preliminary perplexity and be less than \code{max_iter}
-when preliminary runs are needed.}
+when preliminary runs are needed. The default is 50 for ibUMAP and
+250 for the other methods.}
 
 \item{...}{Arguments to be passed to \code{\link{smallvis}}. See 'Details'
 for information on which arguments may be modified or ignored during certain

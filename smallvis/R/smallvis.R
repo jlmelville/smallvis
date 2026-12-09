@@ -21,6 +21,11 @@
 #'   smoothed k-nearest-neighbor distances,
 #'   rather than perplexity (the procedure is similar, however). The value
 #'   of k is controlled by the \code{perplexity} parameter.
+#'   \item \code{"ibumap"} synchronous ibUMAP in two dimensions. It uses
+#'   scheduled positive edges and a capped, degree-weighted repulsive field
+#'   (Chen et al., \url{https://arxiv.org/abs/2610.01445v1}).
+#'   Defaults are 15 neighbors, a normalized Laplacian start scaled to unit
+#'   standard deviation, and 200 updates starting at learning rate 1.
 #'   \item \code{"tumap"} Like UMAP, except the output weight function is the
 #'   t-distribution with one degree of freedom, like t-SNE and LargeVis. This
 #'   simplifies the gradient calculation compared to UMAP, so it runs faster.
@@ -134,7 +139,34 @@
 #'     points are more evenly distributed, while smaller values allow the
 #'     algorithm to optimise more accurately with regard to local structure.
 #'     Sensible values are in the range 0.001 to 0.5". Default is \code{0.001}.
+#'    \item{\code{negative_sample_rate}} A nonnegative rate (e.g. 5) selects the
+#'     expected negative-sampling update. For head i the weight on uniform
+#'     repulsion from all points is rate times its weighted degree divided by
+#'     twice the number of observations. Positive edges move both endpoints.
+#'     Uses Python UMAP's radial attraction and its 0.001-stabilized repulsion
+#'     before clipping. Updates are synchronous and have no per-draw clipping.
+#'     Applies to exact, Barnes-Hut and FFT repulsion. The default NULL uses
+#'     the fuzzy cross-entropy formulation with its usual gr_eps.
 #'    }
+#'    \item \code{"ibumap"}
+#'    \itemize{
+#'    \item{\code{repulsion}} \code{"fft"} (default) or \code{"exact"}.
+#'    \item{\code{fft_backend}} \code{"stats"} (default), \code{"fftwtools"},
+#'    or \code{"zufft"} for single-bin interpolation. \code{"zufft-bilinear"}
+#'    interpolates on half the adaptive box count per axis.
+#'    \item{\code{repulsion_schedule}} \code{"constant"} weights each head by
+#'    its pruned graph degree. \code{"event"} uses the current positive event count.
+#'    \item{\code{negative_sample_rate}, \code{repulsion_strength}} The
+#'    effective number of negatives (default 5) and the repulsive kernel
+#'    multiplier before capping (default 1).
+#'    \item{\code{a}, \code{b}} Positive curve parameters. Defaults correspond
+#'    to spread 1 and minimum distance 0.1.
+#'    }
+#'    ibUMAP uses a linearly decaying learning rate. Select \code{opt = "steepd"}
+#'    (default) or supply e.g. \code{opt = list("nag", eta = 0.1, mu = 0.9)}.
+#'    Its output preserves the coordinate frame of the final update.
+#'    Both ibUMAP and ordinary UMAP with a negative sample rate omit scalar
+#'    costs. Their epoch callbacks receive NA for cost.
 #'    \item \code{"tUMAP"}
 #'    \itemize{
 #'    \item{\code{gr_eps}} Epsilon used in the gradient to prevent
@@ -240,7 +272,8 @@
 #' releases its FFT workspace when it switches to the tree and can switch
 #' back if the grid shrinks. Without the optional \pkg{zufft} package it
 #' uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
-#' The FFT stage accepts \code{grid_interval} and \code{fft_reuse}, and
+#' The FFT stage accepts \code{grid_interval}, \code{fft_reuse},
+#' \code{fft_kernel_cache}, and \code{fft_normalization}, and
 #' the tree stage accepts \code{theta} (default 0.35). Use a gradient-only
 #' optimizer such as the default \code{"dbd"}.
 #'
@@ -255,8 +288,13 @@
 #' To compare repulsion methods on the same affinities, set \code{inp_kernel}
 #' and supply the same neighbors to each.
 #'
+#' With UMAP or ibUMAP, \code{inp_kernel = "precomputed"} takes a symmetric,
+#' square sparse fuzzy membership matrix as \code{X}, with a zero diagonal
+#' and weights in [0, 1]. Supply the same \code{Y_init} matrix to compare
+#' layouts from identical graphs and starts.
+#'
 #' FFT requires two output dimensions and a gradient-only optimizer such as
-#' the default \code{"dbd"}. It reports an approximate scalar objective.
+#' the default \code{"dbd"}. Methods with a scalar objective report its approximation.
 #' FFT sparse edge calculations run in native code and use \code{n_threads}.
 #' SSNE, HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use exact repulsion
 #' if the off-diagonal normalization is too small to resolve on the FFT grid.
@@ -286,6 +324,18 @@
 #'   \code{fft_backend = "zufft"}. The zufft t-SNE path reuses the unit-charge
 #'   spectrum in its existing FFT buffers. Set \code{FALSE} to disable reuse,
 #'   which can save memory on other FFT paths.}
+#'   \item{\code{fft_kernel_cache}}{For zufft t-SNE, set \code{TRUE} to
+#'   blend cached kernel spectra at the two log-spaced widths bracketing the
+#'   grid width (64 levels per octave). The default, \code{FALSE}, computes
+#'   spectra at the exact grid width.
+#'   This option also applies to the FFT stage of hybrid t-SNE.}
+#'   \item{\code{fft_normalization}}{For zufft t-SNE, \code{"parseval"}
+#'   (default) estimates the normalizer from the Cauchy kernel spectrum.
+#'   Set \code{"three-field"} to estimate it from the three squared-Cauchy
+#'   fields used for repulsion. This saves a kernel transform on uncached
+#'   gradient calls and can change the approximate gradient and final layout.
+#'   Score-only calls also compute the three fields and can take longer.
+#'   This option applies to the FFT stage of hybrid t-SNE as well.}
 #' }
 #'
 #' @section Output initialization:
@@ -742,7 +792,8 @@
 #'   For UMAP, the input kernel is \code{"skd"} (smooth kNN affinities).
 #'   t-UMAP also accepts \code{"skd"}. These modes use approximate neighbor
 #'   search by default. Use \code{nn = "exact"} for exact neighbor lookup.
-#' @param inp_kernel For t-SNE-like methods, determines how the input
+#' @param inp_kernel UMAP and ibUMAP accept \code{"precomputed"} for a sparse
+#'   fuzzy membership graph (see Repulsion methods). For t-SNE-like methods, determines how the input
 #'   similarities are calculated. Possible values are:
 #'   \itemize{
 #'   \item{\code{"gaussian"}} Gaussian kernel using the target
@@ -1235,6 +1286,54 @@ smallvis_run <- function(
   prepare_only = FALSE,
   neighbor_perplexities = numeric()
 ) {
+  is_ibumap <- is_ibumap_method(method)
+  if (is_ibumap) {
+    if (missing(perplexity)) {
+      perplexity <- 15
+    }
+    if (missing(Y_init)) {
+      Y_init <- "normlaplacian"
+      if (missing(Y_init_sdev)) Y_init_sdev <- 1
+    }
+    if (!missing(theta)) {
+      stop("ibUMAP has no tree opening threshold")
+    }
+    if (missing(max_iter)) {
+      max_iter <- 200L
+    }
+    if (missing(eta)) {
+      eta <- 1
+    }
+    if (missing(opt)) {
+      opt <- list("steepd", eta = eta)
+    }
+    opt <- as.list(opt)
+    if (is.null(opt$eta)) {
+      opt$eta <- 1
+    }
+    if (
+      !opt[[1L]] %in% c("steepd", "nag") ||
+        !is.numeric(opt$eta) ||
+        length(opt$eta) != 1L ||
+        !is.finite(opt$eta) ||
+        opt$eta <= 0 ||
+        !is.null(opt$scale_grad)
+    ) {
+      stop(
+        "ibUMAP uses steepd or nag with a positive initial eta and raw displacements"
+      )
+    }
+    if (
+      !is.numeric(max_iter) ||
+        length(max_iter) != 1L ||
+        !is.finite(max_iter) ||
+        max_iter != trunc(max_iter) ||
+        max_iter < 0 ||
+        max_iter > .Machine$integer.max
+    ) {
+      stop("ibUMAP max_iter must be a nonnegative integer")
+    }
+  }
   if (is.logical(epoch_callback)) {
     if (epoch_callback) {
       epoch_callback <- make_smallvis_cb(X)
@@ -1336,6 +1435,17 @@ smallvis_run <- function(
     tsmessage("Using opt-SNE learning rate = ", formatC(opt_list$eta))
   }
   opt <- opt_create(opt_list, verbose = verbose)
+  has_objective <- !is.null(cost_fn$pfn)
+  if (
+    !has_objective &&
+      (exaggeration_factor != 1 || late_exaggeration_factor != 1)
+  ) {
+    stop("Exaggeration is unavailable for this UMAP update")
+  }
+  if (is_ibumap) {
+    opt$smallvis_step <- cost_fn$step
+    opt$use_momentum <- opt_list[[1L]] == "nag"
+  }
   phase_rate <- identical(opt$eta, "openTSNE")
   if (phase_rate) {
     factors <- c(exaggeration_factor, late_exaggeration_factor)
@@ -1399,6 +1509,9 @@ smallvis_run <- function(
       )
 
       if (!is_spectral_init(Y_init)) {
+        if (isTRUE(cost_fn$precomputed_graph) && Y_init %in% c("pca", "spca")) {
+          stop("PCA initialization requires features or distances")
+        }
         # We now handle scaling coordinates below, so spca is treated like pca
         non_spectral_init <- Y_init
         if (non_spectral_init == "spca") {
@@ -1465,12 +1578,15 @@ smallvis_run <- function(
     if (identical(cost_fn$repulsion, "mutual")) {
       stop("Mutual tree coordinates must be finite")
     }
+    if (is_ibumap) {
+      stop("ibUMAP coordinates must be finite")
+    }
     stop("Barnes-Hut coordinates must be finite")
   }
 
   cost <- NA
   itercosts <- c()
-  if (iter0_cost && (verbose || ret_extra)) {
+  if (has_objective && iter0_cost && (verbose || ret_extra)) {
     cost_eval_res <- cost_eval(cost_fn, Y)
     cost_fn <- cost_eval_res$cost
     cost <- cost_eval_res$value
@@ -1615,10 +1731,27 @@ smallvis_run <- function(
       break
     }
 
-    # Recenter after each iteration
-    Y <- sweep(Y, 2, colMeans(Y))
+    # ibUMAP evaluates the mesh on the supplied coordinate system.
+    if (!is_ibumap) {
+      Y <- sweep(Y, 2, colMeans(Y))
+    }
 
     if ((epoch > 0 && iter %% epoch == 0) || iter == max_iter) {
+      if (!has_objective) {
+        if (verbose) {
+          tsmessage("Iteration #", iter)
+        }
+        if (!is.null(epoch_callback)) {
+          do_callback(epoch_callback, Y, iter, NA_real_, cost_fn, opt)
+        }
+        if (
+          !is.null(g2tol) && !is.null(opt_res$G) && norm2(opt_res$G) < g2tol
+        ) {
+          termination_reason <- "g2tol"
+          break
+        }
+        next
+      }
       stage_stop_reasons <- character()
 
       cost_eval_res <- cost_eval(cost_fn, Y, opt_res)
@@ -1802,8 +1935,10 @@ smallvis_run <- function(
     cost_fn <- stop_exaggerating(cost_fn, late_exaggeration_factor)
   }
 
-  # Recenter before output
-  Y <- sweep(Y, 2, colMeans(Y))
+  # Keep ibUMAP coordinates in the frame used by its mesh.
+  if (!is_ibumap) {
+    Y <- sweep(Y, 2, colMeans(Y))
+  }
   res <- ret_value(
     Y,
     ret_extra,
@@ -1903,6 +2038,9 @@ prepare_smallvis_input <- function(
     if (identical(cost_fn$repulsion, "mutual")) {
       stop("Mutual tree requires k = 2")
     }
+    if (is.function(cost_fn$step)) {
+      stop("ibUMAP requires k = 2")
+    }
     stop("Barnes-Hut requires k = 2")
   }
 
@@ -1920,7 +2058,15 @@ prepare_smallvis_input <- function(
   }
 
   original_dims <- NULL
-  if (methods::is(X, "dist")) {
+  if (isTRUE(cost_fn$precomputed_graph)) {
+    if (!is.null(neighbors) || !is.null(nn) || !identical(pca, FALSE)) {
+      stop(
+        "Precomputed fuzzy graphs cannot also use neighbors, nn or PCA preprocessing"
+      )
+    }
+    X <- fuzzy_graph(X)
+    n <- nrow(X)
+  } else if (methods::is(X, "dist")) {
     n <- attr(X, "Size")
     pca <- FALSE
   } else {
@@ -1981,6 +2127,7 @@ create_cost <- function(
     "tsne",
     "largevis",
     "umap",
+    "ibumap",
     "tumap",
     "ntumap",
     "mmds",
@@ -2148,7 +2295,16 @@ create_cost <- function(
   # NULL input controls leave the constructor's own kernel and NN defaults.
   shared <- remove_nulls(shared[intersect(names(shared), param_names)])
   methodlist <- lmerge(methodlist, shared)
+  precomputed <- !custom &&
+    method %in% c("umap", "bhumap", "fft_umap", "ibumap") &&
+    identical(methodlist$inp_kernel, "precomputed")
+  if (precomputed) {
+    methodlist$inp_kernel <- "skd"
+  }
   cost <- do.call(fn, methodlist)
+  if (precomputed) {
+    cost$precomputed_graph <- TRUE
+  }
   cost$smallvis_controls <- methodlist[intersect(
     names(methodlist),
     c("perplexity", "use_cpp", "n_threads")
@@ -2228,8 +2384,10 @@ ret_value <- function(
       res$whiten_dims <- whiten
     }
 
-    cost_fn <- cost_point(cost_clear(cost_fn), Y)
-    res$costs <- cost_fn$pcost
+    if (!is.null(cost_fn$pfn)) {
+      cost_fn <- cost_point(cost_clear(cost_fn), Y)
+      res$costs <- cost_fn$pcost
+    }
 
     if (!is.null(opt_input)) {
       res$opt <- opt_input
@@ -2269,6 +2427,10 @@ ret_value <- function(
       )
     )
 
+    if (isTRUE(cost_fn$precomputed_graph)) {
+      res$origD <- res$scale <- res$perplexity <- NULL
+    }
+
     # If using the Intrinsic Dimensionality method, use the chosen perplexity
     if (!is.null(cost_fn$idp)) {
       res$perplexity <- cost_fn$idp
@@ -2293,6 +2455,9 @@ ret_value <- function(
         }
       } else if (o == "dx") {
         # For DX and DY, we can calculate if not done so already
+        if (isTRUE(cost_fn$precomputed_graph)) {
+          stop("DX requires input distances or features")
+        }
         if (methods::is(X, "dist")) {
           res$DX <- X
         } else {

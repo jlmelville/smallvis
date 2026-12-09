@@ -11,6 +11,7 @@
 #' each start resets its coordinates and optimizer state. Custom constructors
 #' prepare their input separately for each run. Runs are ranked by the sum of
 #' \code{costs} at their returned coordinates, independently of epoch history.
+#' Methods without a scalar objective require \code{keep_all = TRUE}.
 #' Per-run \code{time_secs} excludes the shared input preparation.
 #'
 #' @param nrep Number of repeats.
@@ -78,6 +79,11 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
   prepared <- NULL
   if (!is.function(varargs$method)) {
     prepared <- do.call(smallvis_run, c(varargs, list(prepare_only = TRUE)))
+    if (!keep_all && is.null(prepared$cost_fn$pfn)) {
+      stop(
+        "This method has no scalar objective for ranking repeats. Use keep_all = TRUE"
+      )
+    }
   }
 
   for (i in 1:nrep) {
@@ -95,7 +101,7 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
       ret[[i]] <- res
     }
 
-    final_cost <- sum(res$costs)
+    final_cost <- if (is.null(res$costs)) NA_real_ else sum(res$costs)
     names(final_cost) <- NULL
     all_costs <- c(all_costs, final_cost)
 
@@ -110,13 +116,13 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
   if (keep_all) {
     # if keep_all is TRUE and we asked for extra return info
     # also add the final costs and the index of the best result to each result
-    if (should_ret_extra(ret_extra)) {
+    if (should_ret_extra(ret_extra) && !all(is.na(all_costs))) {
       best_rep <- which.min(all_costs)
       for (i in 1:nrep) {
         ret[[i]]$all_costs <- all_costs
         ret[[i]]$best_rep <- best_rep
       }
-    } else {
+    } else if (!should_ret_extra(ret_extra)) {
       # otherwise just store the Y-coordinates of each result
       for (i in 1:nrep) {
         ret[[i]] <- ret[[i]]$Y
@@ -191,7 +197,8 @@ should_ret_extra <- function(ret_extra) {
 #' @param step_iter Nonnegative whole number of iterations for perplexity
 #'  stepping. Zero skips stepping. A positive budget must allow at least one
 #'  iteration per preliminary perplexity and be less than \code{max_iter}
-#'  when preliminary runs are needed.
+#'  when preliminary runs are needed. The default is 50 for ibUMAP and
+#'  250 for the other methods.
 #' @param ... Arguments to be passed to \code{\link{smallvis}}. See 'Details'
 #'  for information on which arguments may be modified or ignored during certain
 #'  parts of the embedding.
@@ -237,16 +244,20 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
     stop("step_iter must be a nonnegative whole number")
   }
   final_args <- match_smallvis_args(list(...))
+  ibumap <- is_ibumap_method(final_args$method)
+  if (ibumap && missing(step_iter)) {
+    step_iter <- 50
+  }
   max_iter <- final_args$max_iter
   if (is.null(max_iter)) {
-    max_iter <- 1000
+    max_iter <- if (ibumap) 200L else 1000L
   }
   target_perplexity <- final_args$perplexity
   if (is.list(final_args$method) && !is.null(final_args$method$perplexity)) {
     target_perplexity <- final_args$method$perplexity
   }
   if (is.null(target_perplexity)) {
-    target_perplexity <- 30
+    target_perplexity <- if (ibumap) 15 else 30
   }
 
   X <- final_args$X
@@ -258,6 +269,15 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
   perps <- scale_perps(n = n, target_perp = target_perplexity)
   nsteps <- length(perps)
   if (nsteps > 0 && step_iter > 0) {
+    if (
+      identical(final_args$inp_kernel, "precomputed") ||
+        (is.list(final_args$method) &&
+          identical(final_args$method$inp_kernel, "precomputed"))
+    ) {
+      stop(
+        "Perplexity stepping requires recomputing the graph at each perplexity"
+      )
+    }
     if (max_iter <= step_iter) {
       stop("max_iter must be > step_iter")
     }

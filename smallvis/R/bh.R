@@ -341,7 +341,8 @@ bhumap <- function(
   row_weight = NULL,
   n_threads = 0,
   theta = 0.5,
-  nn = "approximate"
+  nn = "approximate",
+  negative_sample_rate = NULL
 ) {
   bh_bernoulli(
     perplexity,
@@ -355,6 +356,7 @@ bhumap <- function(
     nn,
     spread = spread,
     min_dist = min_dist,
+    negative_sample_rate = negative_sample_rate,
     student = FALSE
   )
 }
@@ -396,7 +398,8 @@ bh_bernoulli <- function(
   nn,
   student,
   spread = 1,
-  min_dist = 0.001
+  min_dist = 0.001,
+  negative_sample_rate = NULL
 ) {
   label <- if (student) "t-UMAP" else "UMAP"
   if (
@@ -420,7 +423,7 @@ bh_bernoulli <- function(
     row_normalize = if (is.null(row_weight)) FALSE else row_weight,
     kernels = if (student) c("nngaussian", "knn", "skd") else "skd"
   )
-  bh_cost(
+  cost <- bh_cost(
     gradient_only = gr_eps != 0,
     init = if (student) {
       init
@@ -490,13 +493,15 @@ bh_bernoulli <- function(
           gr_eps,
           eps,
           cost$a,
-          cost$b
+          cost$b,
+          cost$head_weight
         )
       }
       cost$G <- 4 * G
       cost
     }
   )
+  umap_sampled_cost(cost, negative_sample_rate)
 }
 
 bh_sparse_init <- function(

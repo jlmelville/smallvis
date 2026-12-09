@@ -53,6 +53,26 @@ test_that("incompatible FFT settings fail before searching for neighbors", {
   expect_error(run(c(fft, list(fft_backend = "missing"))), "fft_backend must")
   expect_error(run(c(fft, list(fft_reuse = NA))), "fft_reuse must")
   expect_error(
+    run(c(fft, list(fft_normalization = NA_character_))),
+    "fft_normalization must"
+  )
+  expect_error(
+    run(c(fft, list(fft_normalization = "three-field"))),
+    "requires fft_backend"
+  )
+  expect_error(
+    run(c(fft, list(fft_normalization = "parseval"))),
+    "requires fft_backend"
+  )
+  expect_error(
+    run(c(fft, list(fft_kernel_cache = NA))),
+    "fft_kernel_cache must"
+  )
+  expect_error(
+    run(c(fft, list(fft_kernel_cache = TRUE))),
+    "requires fft_backend"
+  )
+  expect_error(
     run(list("tsne", fft_backend = "stats")),
     "Unknown method option"
   )
@@ -143,6 +163,27 @@ test_that("FFT t-SNE uses saved sparse affinities and approximates exact updates
     expect_identical(settings, list(1L, FALSE))
     expect_identical(separate$Y, one_worker$Y)
     expect_identical(separate$costs, one_worker$costs)
+    uncached <- run(c(zufft, list(fft_kernel_cache = FALSE)), n_threads = 0L)
+    expect_identical(uncached$Y, one_worker$Y)
+    expect_identical(uncached$costs, one_worker$costs)
+    cached <- run(c(zufft, list(fft_kernel_cache = TRUE)), n_threads = 0L)
+    expect_false(identical(cached$Y, uncached$Y))
+    independent <- run(
+      c(zufft, list(fft_kernel_cache = TRUE, fft_reuse = FALSE)),
+      n_threads = 0L
+    )
+    expect_identical(cached$Y, independent$Y)
+    expect_identical(cached$costs, independent$costs)
+    default <- run(
+      c(zufft, list(fft_normalization = "parseval")),
+      n_threads = 0L
+    )
+    expect_identical(default$Y, one_worker$Y)
+    moments <- run(
+      c(zufft, list(fft_normalization = "three-field")),
+      n_threads = 0L
+    )
+    expect_false(identical(moments$costs, default$costs))
   }
 })
 
@@ -261,6 +302,92 @@ test_that("fused zufft t-SNE refreshes its grid and preserves the Cauchy fields"
   }
 })
 
+test_that("large zufft layouts preserve point interpolation across workers", {
+  skip_if_not_installed("zufft")
+  i <- seq_len(49152L)
+  Y <- cbind(sin(i), cos(i / 2))
+  serial <- zufft_tsne_sums(1, 1L, TRUE)
+  parallel <- zufft_tsne_sums(1, 4L, TRUE)
+  expect_identical(parallel(Y), serial(Y))
+})
+
+test_that("zufft normalization counts packed frequencies on rectangular grids", {
+  skip_if_not_installed("zufft")
+  # These spans occupy 37 by 50 boxes, yielding a 225 by 300 real FFT.
+  i <- 0:100
+  points <- cbind(36.5 * i / 100, 50 * ((37 * i) %% 101) / 100)
+  gather <- fft_settings("zufft", 1, 1L)$sums
+  native <- zufft_tsne_sums(1, 1L, TRUE)
+  for (Y in list(points, points[, 2:1])) {
+    ref <- gather(Y, mass_only = TRUE)$Z
+    Z <- native(Y, mass_only = TRUE)$Z
+    expect_lt(abs(Z - ref) / ref, 1e-13)
+    expect_identical(native(Y)$Z, Z)
+  }
+})
+
+test_that("both zufft normalizers use kernel spectra on the unrounded stencil", {
+  skip_if_not_installed("zufft")
+  i <- 0:30
+  Y <- cbind(36.5 * i / 30, 50.2 * ((7 * i) %% 31) / 30)
+  grid <- fft_sne_grid(Y, 1)
+  used <- sort(unique(grid$S@i))
+  xy <- cbind(used %% grid$nodes[1], used %/% grid$nodes[1]) / 3
+  offset2 <- as.matrix(dist(xy))^2
+  W <- as.matrix(grid$S[used + 1L, , drop = FALSE])
+  levels <- 64L
+  pos <- levels * log2(grid$width)
+  for (cache in c(FALSE, TRUE)) {
+    pair_kernel <- function(power) {
+      at <- function(h) (1 + h^2 * offset2)^(-power)
+      values <- at(grid$width)
+      if (cache) {
+        lo <- at(2^(floor(pos) / levels))
+        hi <- at(2^(ceiling(pos) / levels))
+        values <- lo + (pos - floor(pos)) * (hi - lo)
+      }
+      crossprod(W, values %*% W)
+    }
+    K <- pair_kernel(2)
+    moments <- zufft_tsne_sums(
+      1,
+      1L,
+      FALSE,
+      fft_kernel_cache = cache,
+      three_field = TRUE
+    )
+    plain <- zufft_tsne_sums(1, 1L, TRUE, fft_kernel_cache = cache)
+    value <- moments(Y)
+    expect_identical(value$force, plain(Y)$force)
+    expect_equal(value$force, rowSums(K) * Y - K %*% Y, tolerance = 1e-10)
+    expect_equal(plain(Y)$Z, sum(pair_kernel(1)) - nrow(Y), tolerance = 1e-10)
+    expect_identical(moments(Y, TRUE), list(Z = value$Z))
+    Z <- sum(K * (1 + as.matrix(dist(Y))^2)) - nrow(Y)
+    expect_equal(value$Z, Z, tolerance = 1e-10)
+  }
+})
+
+test_that("a fit reuses shared spectrum endpoints on the same rectangular mesh", {
+  skip_if_not_installed("zufft")
+  evaluate <- function(ws, Y, score = FALSE) {
+    zufft_tsne_sums_cpp(ws, Y, 1, fft_fast_boxes, 1L, score, TRUE)
+  }
+  i <- 0:100
+  a <- cbind(50.05 * i / 100, 31 * ((37 * i) %% 101) / 100)
+  b <- a * 1.001
+  warm <- zufft_workspace_cpp(TRUE)
+  evaluate(warm, a, TRUE)
+  for (Y in list(b, a)) {
+    expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(TRUE), Y))
+  }
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(6, 4, 4, 2))
+  # Cross into the adjacent bracket, then transpose the padded dimensions.
+  for (Y in list(b * 1.015, (b * 1.015)[, 2:1])) {
+    expect_identical(evaluate(warm, Y), evaluate(zufft_workspace_cpp(TRUE), Y))
+  }
+  expect_equal(unname(zufft_kernel_cache_stats_cpp(warm)), c(10, 5, 8, 3))
+})
+
 test_that("hybrid t-SNE routes gradient and score on either side of 14 cells per point", {
   skip_if_not_installed("zufft")
   # Both line layouts occupy a 300 by 6 padded grid. Adding one point changes
@@ -350,4 +477,25 @@ test_that("hybrid uses the available evaluator for a compact grid", {
   pure <- run(method)
   expect_identical(hybrid$Y, pure$Y)
   expect_identical(hybrid$costs, pure$costs)
+  cached_hybrid <- run(list(
+    "tsne",
+    repulsion = "hybrid",
+    fft_kernel_cache = TRUE
+  ))
+  if (requireNamespace("zufft", quietly = TRUE)) {
+    method$fft_kernel_cache <- TRUE
+  }
+  cached_pure <- run(method)
+  expect_identical(cached_hybrid$Y, cached_pure$Y)
+  expect_identical(cached_hybrid$costs, cached_pure$costs)
+  moments <- list(
+    "tsne",
+    repulsion = "hybrid",
+    fft_kernel_cache = TRUE,
+    fft_normalization = "three-field"
+  )
+  if (requireNamespace("zufft", quietly = TRUE)) {
+    method$fft_normalization <- "three-field"
+  }
+  expect_identical(run(moments)$Y, run(method)$Y)
 })

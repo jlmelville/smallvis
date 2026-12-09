@@ -8,11 +8,27 @@ fft_tsne <- function(
   n_threads = 0,
   fft_backend = "stats",
   grid_interval = 1,
-  fft_reuse = NULL
+  fft_reuse = NULL,
+  fft_kernel_cache = FALSE,
+  fft_normalization = "parseval"
 ) {
+  check_fft_kernel_cache(fft_kernel_cache)
+  three_field <- tsne_three_field(fft_normalization)
+  if (!missing(fft_normalization) && !identical(fft_backend, "zufft")) {
+    stop("fft_normalization requires fft_backend = 'zufft'")
+  }
+  if (fft_kernel_cache && !identical(fft_backend, "zufft")) {
+    stop("fft_kernel_cache = TRUE requires fft_backend = 'zufft'")
+  }
   engine <- fft_settings(fft_backend, grid_interval, n_threads, fft_reuse)
   if (fft_backend == "zufft") {
-    engine$sums <- zufft_tsne_sums(grid_interval, n_threads, fft_reuse)
+    engine$sums <- zufft_tsne_sums(
+      grid_interval,
+      n_threads,
+      fft_reuse,
+      fft_kernel_cache = fft_kernel_cache,
+      three_field = three_field
+    )
   }
   cauchy_tsne_cost(
     perplexity,
@@ -32,13 +48,24 @@ hybrid_tsne <- function(
   n_threads = 0,
   theta = 0.35,
   grid_interval = 1,
-  fft_reuse = NULL
+  fft_reuse = NULL,
+  fft_kernel_cache = FALSE,
+  fft_normalization = "parseval"
 ) {
+  check_fft_kernel_cache(fft_kernel_cache)
+  three_field <- tsne_three_field(fft_normalization)
   check_fft_grid_options(grid_interval, fft_reuse)
   tree <- mutual_settings(theta, n_threads)
   sums <- tree$sums
   if (requireNamespace("zufft", quietly = TRUE)) {
-    sums <- zufft_tsne_sums(grid_interval, n_threads, fft_reuse, tree$sums)
+    sums <- zufft_tsne_sums(
+      grid_interval,
+      n_threads,
+      fft_reuse,
+      tree$sums,
+      fft_kernel_cache,
+      three_field
+    )
   }
   cauchy_tsne_cost(
     perplexity,
@@ -50,14 +77,37 @@ hybrid_tsne <- function(
   )
 }
 
-# Each fit owns its buffers. Coordinates and kernel values change every update.
+tsne_three_field <- function(fft_normalization) {
+  if (
+    !is.character(fft_normalization) ||
+      length(fft_normalization) != 1L ||
+      !fft_normalization %in% c("parseval", "three-field")
+  ) {
+    stop("fft_normalization must be 'parseval' or 'three-field'")
+  }
+  fft_normalization == "three-field"
+}
+
+check_fft_kernel_cache <- function(fft_kernel_cache) {
+  if (
+    !is.logical(fft_kernel_cache) ||
+      length(fft_kernel_cache) != 1L ||
+      is.na(fft_kernel_cache)
+  ) {
+    stop("fft_kernel_cache must be TRUE or FALSE")
+  }
+}
+
+# Each fit owns its buffers and optional kernel spectra.
 zufft_tsne_sums <- function(
   grid_interval,
   n_threads,
   fft_reuse,
-  mutual = NULL
+  mutual = NULL,
+  fft_kernel_cache = FALSE,
+  three_field = FALSE
 ) {
-  workspace <- zufft_workspace_cpp()
+  workspace <- zufft_workspace_cpp(fft_kernel_cache, three_field)
   workers <- max(1L, n_threads)
   reuse <- is.null(fft_reuse) || isTRUE(fft_reuse)
   hybrid <- !is.null(mutual)

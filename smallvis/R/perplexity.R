@@ -21,6 +21,10 @@ sne_init <- function(
   verbose = FALSE,
   ret_extra = c()
 ) {
+  if (isTRUE(cost$precomputed_graph)) {
+    cost$P <- if (sparse) X else as.matrix(X)
+    return(cost)
+  }
   kernel <- match.arg(
     tolower(kernel),
     c(
@@ -962,4 +966,23 @@ validate_perplexity <- function(perplexity, n) {
   ) {
     stop("Perplexity must be finite and between 1 and n - 1 (", n - 1, ")")
   }
+}
+
+# Validate and canonicalize an already symmetrized fuzzy graph.
+fuzzy_graph <- function(graph) {
+  if (!methods::is(graph, "sparseMatrix") || nrow(graph) != ncol(graph)) {
+    stop("A precomputed fuzzy graph must be a square sparse Matrix")
+  }
+  graph <- methods::as(
+    methods::as(methods::as(graph, "dMatrix"), "generalMatrix"),
+    "CsparseMatrix"
+  )
+  if (
+    any(!is.finite(graph@x) | graph@x < 0 | graph@x > 1) ||
+      any(Matrix::diag(graph) != 0) ||
+      !Matrix::isSymmetric(graph, tol = 0, checkDN = FALSE)
+  ) {
+    stop("graph must be symmetric with zero diagonal and weights in [0, 1]")
+  }
+  graph
 }

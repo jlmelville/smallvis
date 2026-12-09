@@ -37,8 +37,8 @@ fft_bernoulli_grid_cpp <- function(d2, method, eps, gr_eps, a, b, radius, gradie
     .Call(`_smallvis_fft_bernoulli_grid_cpp`, d2, method, eps, gr_eps, a, b, radius, gradient, n_threads)
 }
 
-fft_bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads) {
-    .Call(`_smallvis_fft_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads)
+fft_bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight = NULL) {
+    .Call(`_smallvis_fft_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight)
 }
 
 bh_largevis_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gamma, gr_eps) {
@@ -57,8 +57,8 @@ bh_tumap_score_cpp <- function(indices, indptr, P_data, embedding, theta, n_thre
     .Call(`_smallvis_bh_tumap_score_cpp`, indices, indptr, P_data, embedding, theta, n_threads, eps)
 }
 
-bh_umap_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b) {
-    .Call(`_smallvis_bh_umap_gradient_cpp`, indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b)
+bh_umap_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b, head_weight = NULL) {
+    .Call(`_smallvis_bh_umap_gradient_cpp`, indices, indptr, P_data, embedding, theta, n_threads, gr_eps, eps, a, b, head_weight)
 }
 
 bh_umap_score_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, eps, a, b) {
@@ -93,8 +93,12 @@ bh_chsne_score_cpp <- function(indices, indptr, squared_P_data, embedding, theta
     .Call(`_smallvis_bh_chsne_score_cpp`, indices, indptr, squared_P_data, embedding, theta, n_threads)
 }
 
-zufft_workspace_cpp <- function() {
-    .Call(`_smallvis_zufft_workspace_cpp`)
+zufft_workspace_cpp <- function(cache_kernels = FALSE, three_field = FALSE) {
+    .Call(`_smallvis_zufft_workspace_cpp`, cache_kernels, three_field)
+}
+
+zufft_kernel_cache_stats_cpp <- function(workspace) {
+    .Call(`_smallvis_zufft_kernel_cache_stats_cpp`, workspace)
 }
 
 zufft_tsne_sums_cpp <- function(workspace, points, interval, fast_boxes, workers, mass_only, reuse, hybrid = FALSE) {
@@ -123,6 +127,22 @@ tsne_grad_cpp <- function(P, W, Z, Y, n_threads) {
 
 mmds_grad_cpp <- function(R, D, Y, eps, n_threads) {
     .Call(`_smallvis_mmds_grad_cpp`, R, D, Y, eps, n_threads)
+}
+
+ibumap_zufft_workspace_cpp <- function(a, b, gamma, workers = 1L) {
+    .Call(`_smallvis_ibumap_zufft_workspace_cpp`, a, b, gamma, workers)
+}
+
+ibumap_zufft_field_cpp <- function(workspace, Y, boxes, width, origin, bilinear = FALSE) {
+    .Call(`_smallvis_ibumap_zufft_field_cpp`, workspace, Y, boxes, width, origin, bilinear)
+}
+
+ibumap_attraction_cpp <- function(p, tails, Y, period, due, epoch, alpha, a, b, workers = 1L) {
+    .Call(`_smallvis_ibumap_attraction_cpp`, p, tails, Y, period, due, epoch, alpha, a, b, workers)
+}
+
+ibumap_update_cpp <- function(Y, attraction, field, degree, damping, alpha, negative_sample_rate) {
+    .Call(`_smallvis_ibumap_update_cpp`, Y, attraction, field, degree, damping, alpha, negative_sample_rate)
 }
 
 mutual_workspace_cpp <- function(rebuild_interval) {
