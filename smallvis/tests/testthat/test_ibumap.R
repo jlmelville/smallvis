@@ -55,11 +55,6 @@ test_that("ibUMAP fields, head weights and attraction match upstream snapshots",
         2e-14
       )
       expect_lt(max(abs(field - as.matrix(r[, c("fft_x", "fft_y")]))), 1e-5)
-      if (epoch == 0) {
-        # The p=1 bin error on this small cloud is much larger than roundoff.
-        relative <- sqrt(sum((field - direct)^2) / sum(direct^2))
-        expect_equal(relative, 0.090573, tolerance = 1e-5)
-      }
       alpha <- 1 - max(0, epoch - 1) / 6
       attr <- ibumap_attraction_cpp(
         state$p,

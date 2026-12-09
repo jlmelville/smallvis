@@ -12,7 +12,7 @@ fft_tsne <- function(
   fft_kernel_cache = FALSE,
   fft_normalization = "parseval"
 ) {
-  levels <- tsne_kernel_levels(fft_kernel_cache)
+  check_fft_kernel_cache(fft_kernel_cache)
   three_field <- tsne_three_field(fft_normalization)
   if (!missing(fft_normalization) && !identical(fft_backend, "zufft")) {
     stop("fft_normalization requires fft_backend = 'zufft'")
@@ -26,7 +26,7 @@ fft_tsne <- function(
       grid_interval,
       n_threads,
       fft_reuse,
-      kernel_levels = levels,
+      fft_kernel_cache = fft_kernel_cache,
       three_field = three_field
     )
   }
@@ -52,7 +52,7 @@ hybrid_tsne <- function(
   fft_kernel_cache = FALSE,
   fft_normalization = "parseval"
 ) {
-  levels <- tsne_kernel_levels(fft_kernel_cache)
+  check_fft_kernel_cache(fft_kernel_cache)
   three_field <- tsne_three_field(fft_normalization)
   check_fft_grid_options(grid_interval, fft_reuse)
   tree <- mutual_settings(theta, n_threads)
@@ -63,7 +63,7 @@ hybrid_tsne <- function(
       n_threads,
       fft_reuse,
       tree$sums,
-      levels,
+      fft_kernel_cache,
       three_field
     )
   }
@@ -88,7 +88,7 @@ tsne_three_field <- function(fft_normalization) {
   fft_normalization == "three-field"
 }
 
-tsne_kernel_levels <- function(fft_kernel_cache) {
+check_fft_kernel_cache <- function(fft_kernel_cache) {
   if (
     !is.logical(fft_kernel_cache) ||
       length(fft_kernel_cache) != 1L ||
@@ -96,7 +96,6 @@ tsne_kernel_levels <- function(fft_kernel_cache) {
   ) {
     stop("fft_kernel_cache must be TRUE or FALSE")
   }
-  if (fft_kernel_cache) 64L else -1L
 }
 
 # Each fit owns its buffers and optional kernel spectra.
@@ -105,10 +104,10 @@ zufft_tsne_sums <- function(
   n_threads,
   fft_reuse,
   mutual = NULL,
-  kernel_levels = -1L,
+  fft_kernel_cache = FALSE,
   three_field = FALSE
 ) {
-  workspace <- zufft_workspace_cpp(kernel_levels, three_field)
+  workspace <- zufft_workspace_cpp(fft_kernel_cache, three_field)
   workers <- max(1L, n_threads)
   reuse <- is.null(fft_reuse) || isTRUE(fft_reuse)
   hybrid <- !is.null(mutual)

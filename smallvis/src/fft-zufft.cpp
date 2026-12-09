@@ -193,9 +193,9 @@ double parseval_mass(const Kernel &kernel, const double *source, int nx,
 }
 
 struct Workspace {
-  Workspace(int levels, bool three_field)
-      : kernel_levels(levels), three_field(three_field) {}
-  int kernel_levels; // -1 disables caching, 0 uses exact widths.
+  Workspace(bool cache_kernels, bool three_field)
+      : cache_kernels(cache_kernels), three_field(three_field) {}
+  bool cache_kernels;
   bool three_field;
   std::array<int, 2> kernel_side{};
   struct Endpoint {
@@ -228,8 +228,8 @@ double normalization(long double mass, int n) {
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP zufft_workspace_cpp(int kernel_levels = -1, bool three_field = false) {
-  return XPtr<Workspace>(new Workspace(kernel_levels, three_field), true);
+SEXP zufft_workspace_cpp(bool cache_kernels = false, bool three_field = false) {
+  return XPtr<Workspace>(new Workspace(cache_kernels, three_field), true);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -266,7 +266,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
            "or use Barnes-Hut.");
     // Free the FFT buffers before the caller allocates the mutual tree.
     if (!ws->real.empty()) {
-      Workspace empty(ws->kernel_levels, ws->three_field);
+      Workspace empty(ws->cache_kernels, ws->three_field);
       empty.requests = ws->requests;
       empty.hits = ws->hits;
       *ws = std::move(empty);
@@ -299,8 +299,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
                    1, 1, workers));
   };
 
-  const bool cache = ws->kernel_levels >= 0;
-  if (cache && grid.side != ws->kernel_side) {
+  if (ws->cache_kernels && grid.side != ws->kernel_side) {
     ws->kernel_side = grid.side;
     for (auto &pair : ws->endpoints)
       for (auto &entry : pair)
@@ -308,9 +307,9 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   }
   auto endpoint = [&](bool squared, size_t slot, double width) {
     // Uncached calls can use a single scratch buffer for both kernels.
-    auto &entry = ws->endpoints[cache && squared][slot];
+    auto &entry = ws->endpoints[ws->cache_kernels && squared][slot];
     ++ws->requests[squared];
-    if (cache && entry.width == width) {
+    if (ws->cache_kernels && entry.width == width) {
       ++ws->hits[squared];
     } else {
       Workspace::ensure(entry.data, spectrum_size);
@@ -321,10 +320,10 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
     return entry.data.data();
   };
   auto spectrum = [&](bool squared) -> Spectrum {
-    const int levels = ws->kernel_levels;
-    if (levels <= 0 || grid.width == 0)
+    if (!ws->cache_kernels || grid.width == 0)
       return {endpoint(squared, 0, grid.width)};
 
+    constexpr int levels = 64; // Log-spaced cache levels per octave.
     const double position = std::log2(grid.width) * levels;
     const double low = std::floor(position);
     const size_t slot = static_cast<size_t>(static_cast<long long>(low)) % 2;

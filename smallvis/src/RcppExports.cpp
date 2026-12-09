@@ -428,13 +428,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // zufft_workspace_cpp
-SEXP zufft_workspace_cpp(int kernel_levels, bool three_field);
-RcppExport SEXP _smallvis_zufft_workspace_cpp(SEXP kernel_levelsSEXP, SEXP three_fieldSEXP) {
+SEXP zufft_workspace_cpp(bool cache_kernels, bool three_field);
+RcppExport SEXP _smallvis_zufft_workspace_cpp(SEXP cache_kernelsSEXP, SEXP three_fieldSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::traits::input_parameter< int >::type kernel_levels(kernel_levelsSEXP);
+    Rcpp::traits::input_parameter< bool >::type cache_kernels(cache_kernelsSEXP);
     Rcpp::traits::input_parameter< bool >::type three_field(three_fieldSEXP);
-    rcpp_result_gen = Rcpp::wrap(zufft_workspace_cpp(kernel_levels, three_field));
+    rcpp_result_gen = Rcpp::wrap(zufft_workspace_cpp(cache_kernels, three_field));
     return rcpp_result_gen;
 END_RCPP
 }
