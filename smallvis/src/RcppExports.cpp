@@ -179,17 +179,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// fft_bernoulli_finish_cpp
-SEXP fft_bernoulli_finish_cpp(const IntegerVector& indices, const IntegerVector& indptr, const NumericVector& P_data, const NumericMatrix& embedding, Nullable<NumericMatrix> grid_force, double grid_mass, const std::string& method, double eps, double gr_eps, double a, double b, double gamma, double radius, std::size_t n_threads, Nullable<NumericVector> head_weight);
-RcppExport SEXP _smallvis_fft_bernoulli_finish_cpp(SEXP indicesSEXP, SEXP indptrSEXP, SEXP P_dataSEXP, SEXP embeddingSEXP, SEXP grid_forceSEXP, SEXP grid_massSEXP, SEXP methodSEXP, SEXP epsSEXP, SEXP gr_epsSEXP, SEXP aSEXP, SEXP bSEXP, SEXP gammaSEXP, SEXP radiusSEXP, SEXP n_threadsSEXP, SEXP head_weightSEXP) {
+// bernoulli_finish_cpp
+SEXP bernoulli_finish_cpp(const IntegerVector& indices, const IntegerVector& indptr, const NumericVector& P_data, const NumericMatrix& embedding, Nullable<NumericMatrix> far_force, double mass, const std::string& method, double eps, double gr_eps, double a, double b, double gamma, double radius, std::size_t n_threads, Nullable<NumericVector> head_weight);
+RcppExport SEXP _smallvis_bernoulli_finish_cpp(SEXP indicesSEXP, SEXP indptrSEXP, SEXP P_dataSEXP, SEXP embeddingSEXP, SEXP far_forceSEXP, SEXP massSEXP, SEXP methodSEXP, SEXP epsSEXP, SEXP gr_epsSEXP, SEXP aSEXP, SEXP bSEXP, SEXP gammaSEXP, SEXP radiusSEXP, SEXP n_threadsSEXP, SEXP head_weightSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const IntegerVector& >::type indices(indicesSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type indptr(indptrSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type P_data(P_dataSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type embedding(embeddingSEXP);
-    Rcpp::traits::input_parameter< Nullable<NumericMatrix> >::type grid_force(grid_forceSEXP);
-    Rcpp::traits::input_parameter< double >::type grid_mass(grid_massSEXP);
+    Rcpp::traits::input_parameter< Nullable<NumericMatrix> >::type far_force(far_forceSEXP);
+    Rcpp::traits::input_parameter< double >::type mass(massSEXP);
     Rcpp::traits::input_parameter< const std::string& >::type method(methodSEXP);
     Rcpp::traits::input_parameter< double >::type eps(epsSEXP);
     Rcpp::traits::input_parameter< double >::type gr_eps(gr_epsSEXP);
@@ -199,7 +199,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type radius(radiusSEXP);
     Rcpp::traits::input_parameter< std::size_t >::type n_threads(n_threadsSEXP);
     Rcpp::traits::input_parameter< Nullable<NumericVector> >::type head_weight(head_weightSEXP);
-    rcpp_result_gen = Rcpp::wrap(fft_bernoulli_finish_cpp(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight));
+    rcpp_result_gen = Rcpp::wrap(bernoulli_finish_cpp(indices, indptr, P_data, embedding, far_force, mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -631,6 +631,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mutual_umap_field_cpp
+SEXP mutual_umap_field_cpp(const NumericMatrix& Y, double theta, int n_threads, double a, double b, double stabilization, double eps, bool gradient);
+RcppExport SEXP _smallvis_mutual_umap_field_cpp(SEXP YSEXP, SEXP thetaSEXP, SEXP n_threadsSEXP, SEXP aSEXP, SEXP bSEXP, SEXP stabilizationSEXP, SEXP epsSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
+    Rcpp::traits::input_parameter< double >::type theta(thetaSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type stabilization(stabilizationSEXP);
+    Rcpp::traits::input_parameter< double >::type eps(epsSEXP);
+    Rcpp::traits::input_parameter< bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(mutual_umap_field_cpp(Y, theta, n_threads, a, b, stabilization, eps, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
 // find_beta_knn_cpp
 List find_beta_knn_cpp(const NumericMatrix& knn_distances, const IntegerMatrix& knn_indices, double perplexity, double tol, int max_tries, bool ret_sparse, std::size_t n_threads, bool shift_rows);
 RcppExport SEXP _smallvis_find_beta_knn_cpp(SEXP knn_distancesSEXP, SEXP knn_indicesSEXP, SEXP perplexitySEXP, SEXP tolSEXP, SEXP max_triesSEXP, SEXP ret_sparseSEXP, SEXP n_threadsSEXP, SEXP shift_rowsSEXP) {
@@ -676,7 +693,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_bh_sne_gradient_cpp", (DL_FUNC) &_smallvis_bh_sne_gradient_cpp, 10},
     {"_smallvis_bh_sne_score_cpp", (DL_FUNC) &_smallvis_bh_sne_score_cpp, 10},
     {"_smallvis_fft_bernoulli_grid_cpp", (DL_FUNC) &_smallvis_fft_bernoulli_grid_cpp, 9},
-    {"_smallvis_fft_bernoulli_finish_cpp", (DL_FUNC) &_smallvis_fft_bernoulli_finish_cpp, 15},
+    {"_smallvis_bernoulli_finish_cpp", (DL_FUNC) &_smallvis_bernoulli_finish_cpp, 15},
     {"_smallvis_bh_largevis_gradient_cpp", (DL_FUNC) &_smallvis_bh_largevis_gradient_cpp, 8},
     {"_smallvis_bh_largevis_score_cpp", (DL_FUNC) &_smallvis_bh_largevis_score_cpp, 8},
     {"_smallvis_bh_tumap_gradient_cpp", (DL_FUNC) &_smallvis_bh_tumap_gradient_cpp, 8},
@@ -705,6 +722,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_ibumap_update_cpp", (DL_FUNC) &_smallvis_ibumap_update_cpp, 7},
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 1},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
+    {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 8},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 8},
     {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 6},
     {NULL, NULL, 0}

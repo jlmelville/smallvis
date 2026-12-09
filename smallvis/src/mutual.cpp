@@ -65,9 +65,110 @@ struct Sums {
 
 using Pair = std::pair<int, int>;
 
-class MutualTree {
+struct CauchyInteraction {
+  double scale(double x, double y) const { return 1 + x * x + y * y; }
+
+  template <bool Gradient>
+  Force point_pair(double x, double y, double &mass) const {
+    const double w = 1 / scale(x, y);
+    mass += w;
+    if constexpr (Gradient)
+      return {x * w * w, y * w * w};
+    return {};
+  }
+
+  // Second-order cell-average force and mass, first-order variation within
+  // each target. Source and target offsets have zero mean by construction.
+  template <bool Gradient>
+  void summarize(const std::vector<Cell> &cells, int ia, int ib, double x,
+                 double y, double scale, Sums &s) const {
+    const Cell &a = cells[ia], &b = cells[ib];
+    const double w = 1 / scale;
+    double xx = a.xx + b.xx, xy = a.xy + b.xy, yy = a.yy + b.yy;
+    double cx = xx * x + xy * y, cy = xy * x + yy * y, trace = xx + yy;
+    double radial = x * cx + y * cy, w2 = w * w, w3 = w2 * w;
+    s.mass += static_cast<double>(a.size()) * b.size() *
+              (w - w2 * trace + 4 * w3 * radial);
+    if (!Gradient)
+      return;
+    double factor = w2 - 2 * w3 * trace + 12 * w3 * w * radial;
+    double fx = factor * x - 4 * w3 * cx, fy = factor * y - 4 * w3 * cy;
+    auto add = [&](Field &f, double mass, double sign) {
+      f.x += sign * mass * fx;
+      f.y += sign * mass * fy;
+      f.xx += mass * (w2 - 4 * w3 * x * x);
+      f.xy -= mass * 4 * w3 * x * y;
+      f.yy += mass * (w2 - 4 * w3 * y * y);
+    };
+    add(s.fields[ia], b.size(), 1);
+    add(s.fields[ib], a.size(), -1);
+  }
+};
+
+// For UMAP, the raw force from a pair at displacement r is r * f(|r|^2).
+// Head weights belong to the individual points and are applied after traversal.
+struct UmapInteraction {
+  double a, b, stabilization, eps;
+  double scale(double x, double y) const { return x * x + y * y; }
+
+  double score(double q) const { return std::log1p(eps) - std::log1p(eps - q); }
+
+  template <bool Gradient>
+  Force point_pair(double x, double y, double &mass) const {
+    const double s = scale(x, y), u = a * std::pow(s, b);
+    if constexpr (Gradient) {
+      const double f = b / ((s + stabilization) * (1 + u));
+      return {x * f, y * f};
+    } else {
+      mass += score(1 / (1 + u));
+      return {};
+    }
+  }
+
+  template <bool Gradient>
+  void summarize(const std::vector<Cell> &cells, int ia, int ib, double x,
+                 double y, double s, Sums &sums) const {
+    const Cell &left = cells[ia], &right = cells[ib];
+    const double xx = left.xx + right.xx, xy = left.xy + right.xy,
+                 yy = left.yy + right.yy;
+    const double cx = xx * x + xy * y, cy = xy * x + yy * y;
+    const double trace = xx + yy, radial = x * cx + y * cy;
+    const double u = a * std::pow(s, b);
+    if constexpr (Gradient) {
+      // f, f' and f'' with respect to squared distance. The covariance
+      // accounts for the spread of both cells around their centroids.
+      const double r = u / (1 + u), inv = 1 / (s + stabilization);
+      const double f = b * inv / (1 + u);
+      const double log1 = -inv - b * r / s;
+      const double log2 = inv * inv + b * r * (1 - b * (1 - r)) / (s * s);
+      const double df = f * log1, ddf = f * (log1 * log1 + log2);
+      const double factor = f + df * trace + 2 * ddf * radial;
+      const double fx = factor * x + 2 * df * cx, fy = factor * y + 2 * df * cy;
+      auto add = [&](Field &v, double count, double sign) {
+        v.x += sign * count * fx;
+        v.y += sign * count * fy;
+        v.xx += count * (f + 2 * df * x * x);
+        v.xy += count * 2 * df * x * y;
+        v.yy += count * (f + 2 * df * y * y);
+      };
+      add(sums.fields[ia], right.size(), 1);
+      add(sums.fields[ib], left.size(), -1);
+    } else {
+      // The complement loss is log(1 + 1/d), d = eps + (1 + eps) * u.
+      const double d = eps + (1 + eps) * u;
+      const double slope = ((1 + eps) * u / d) * (b / s);
+      const double first = -slope / (1 + d);
+      const double second = first * ((b - 1) / s - slope * (1 + d / (1 + d)));
+      sums.mass += static_cast<double>(left.size()) * right.size() *
+                   (score(1 / (1 + u)) + first * trace + 2 * second * radial);
+    }
+  }
+};
+
+template <typename Interaction> class MutualTree {
 public:
-  explicit MutualTree(const NumericMatrix &Y) {
+  explicit MutualTree(const NumericMatrix &Y, Interaction kernel = {})
+      : kernel(kernel) {
     points.reserve(Y.nrow());
     for (int i = 0; i < Y.nrow(); ++i) {
       const double x = Y(i, 0), y = Y(i, 1);
@@ -131,6 +232,7 @@ public:
   }
 
 private:
+  Interaction kernel;
   std::vector<Point> points;
   std::vector<Cell> cells;
   double theta2 = 0;
@@ -176,31 +278,6 @@ private:
     return id;
   }
 
-  // Second-order cell-average force and mass, first-order variation within
-  // each target. Source and target offsets have zero mean by construction.
-  template <bool Gradient>
-  void summarize(int ia, int ib, double x, double y, double w, Sums &s) const {
-    const Cell &a = cells[ia], &b = cells[ib];
-    double xx = a.xx + b.xx, xy = a.xy + b.xy, yy = a.yy + b.yy;
-    double cx = xx * x + xy * y, cy = xy * x + yy * y, trace = xx + yy;
-    double radial = x * cx + y * cy, w2 = w * w, w3 = w2 * w;
-    s.mass += static_cast<double>(a.size()) * b.size() *
-              (w - w2 * trace + 4 * w3 * radial);
-    if (!Gradient)
-      return;
-    double factor = w2 - 2 * w3 * trace + 12 * w3 * w * radial;
-    double fx = factor * x - 4 * w3 * cx, fy = factor * y - 4 * w3 * cy;
-    auto add = [&](Field &f, double mass, double sign) {
-      f.x += sign * mass * fx;
-      f.y += sign * mass * fy;
-      f.xx += mass * (w2 - 4 * w3 * x * x);
-      f.xy -= mass * 4 * w3 * x * y;
-      f.yy += mass * (w2 - 4 * w3 * y * y);
-    };
-    add(s.fields[ia], b.size(), 1);
-    add(s.fields[ib], a.size(), -1);
-  }
-
   template <bool Gradient>
   void visit(int ia, int ib, Sums &s, std::vector<Pair> *frontier = nullptr,
              int depth = 0) const {
@@ -211,12 +288,11 @@ private:
     const Cell &a = cells[ia], &b = cells[ib];
     bool same = ia == ib;
     if (!same) {
-      double x = a.x - b.x, y = a.y - b.y, scale = 1 + x * x + y * y;
+      double x = a.x - b.x, y = a.y - b.y, scale = kernel.scale(x, y);
       double radius = a.radius + b.radius;
       double radius2 = radius * radius;
-      // The Cauchy kernel varies on scale sqrt(1 + squared distance).
       if (radius2 < theta2 * scale) {
-        summarize<Gradient>(ia, ib, x, y, 1 / scale, s);
+        kernel.template summarize<Gradient>(cells, ia, ib, x, y, scale, s);
         return;
       }
     }
@@ -226,14 +302,13 @@ private:
         const Point &p = points[i];
         for (int j = same ? i + 1 : b.lo; j < b.hi; ++j) {
           const Point &q = points[j];
-          double x = p.x - q.x, y = p.y - q.y, w = 1 / (1 + x * x + y * y);
-          mass += w;
-          if (Gradient) {
-            double fx = x * w * w, fy = y * w * w;
-            s.forces[i].x += fx;
-            s.forces[i].y += fy;
-            s.forces[j].x -= fx;
-            s.forces[j].y -= fy;
+          const Force f =
+              kernel.template point_pair<Gradient>(p.x - q.x, p.y - q.y, mass);
+          if constexpr (Gradient) {
+            s.forces[i].x += f.x;
+            s.forces[i].y += f.y;
+            s.forces[j].x -= f.x;
+            s.forces[j].y -= f.y;
           }
         }
       }
@@ -276,12 +351,12 @@ struct MutualWorkspace {
   explicit MutualWorkspace(int interval) : interval(interval) {}
   const int interval;
   int age = 0;
-  std::unique_ptr<MutualTree> tree;
+  std::unique_ptr<MutualTree<CauchyInteraction>> tree;
 
   List gradient(const NumericMatrix &Y, double theta, int threads) {
     if (age == 0) {
       tree.reset();
-      tree = std::make_unique<MutualTree>(Y);
+      tree = std::make_unique<MutualTree<CauchyInteraction>>(Y);
     } else {
       tree->refit(Y);
     }
@@ -316,7 +391,19 @@ List mutual_cauchy_cpp(const NumericMatrix &Y, double theta, bool mass_only,
     Rcpp::XPtr<MutualWorkspace> state(workspace);
     return state->gradient(Y, theta, n_threads);
   }
-  MutualTree tree(Y);
+  MutualTree<CauchyInteraction> tree(Y);
   return mass_only ? tree.evaluate<false>(theta, n_threads)
                    : tree.evaluate<true>(theta, n_threads);
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP mutual_umap_field_cpp(const NumericMatrix &Y, double theta, int n_threads,
+                           double a, double b, double stabilization, double eps,
+                           bool gradient) {
+  if (Y.ncol() != 2 || Y.nrow() < 2)
+    Rcpp::stop("Mutual tree requires at least two points in two dimensions");
+  MutualTree<UmapInteraction> tree(Y, {a, b, stabilization, eps});
+  if (gradient)
+    return tree.evaluate<true>(theta, n_threads)["force"];
+  return tree.evaluate<false>(theta, n_threads)["Z"];
 }

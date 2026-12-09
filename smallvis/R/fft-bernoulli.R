@@ -140,11 +140,8 @@ fft_bernoulli_cost <- function(
     fields <- convolve(kernel, if (gradient) 1:3 else 1L)
     force <- if (gradient) fft_grid_force(grid, fields) else NULL
     mass <- if (gradient) 0 else sum(fields[, 1L] - fft_self_mass(grid, kernel))
-    P <- cost$P
-    result <- fft_bernoulli_finish_cpp(
-      P@i,
-      P@p,
-      P@x,
+    bernoulli_finish(
+      cost,
       Y,
       force,
       mass,
@@ -155,19 +152,54 @@ fft_bernoulli_cost <- function(
       b,
       gamma,
       radius,
-      n_threads,
-      cost$head_weight
+      n_threads
     )
-    if (gradient) {
-      cost$G <- 4 * result
-    } else {
-      cost$pcost <- if (method == "largevis") -result else cost$Cp - result
-    }
-    cost
   }
   if (!is.null(exact_score)) {
     cost$pfn <- function(cost, Y) evaluate(cost, Y, gradient = FALSE)
   }
   cost$gr <- function(cost, Y) evaluate(cost, Y, gradient = TRUE)
   use_repulsion_cost(cost, fft)
+}
+
+
+# Combine the all-pairs field or score with exact sparse-edge contributions.
+bernoulli_finish <- function(
+  cost,
+  Y,
+  force,
+  mass,
+  method,
+  eps,
+  gr_eps,
+  a,
+  b,
+  gamma,
+  radius,
+  n_threads
+) {
+  P <- cost$P
+  result <- bernoulli_finish_cpp(
+    P@i,
+    P@p,
+    P@x,
+    Y,
+    force,
+    mass,
+    method,
+    eps,
+    gr_eps,
+    a,
+    b,
+    gamma,
+    radius,
+    n_threads,
+    cost$head_weight
+  )
+  if (!is.null(force)) {
+    cost$G <- 4 * result
+  } else {
+    cost$pcost <- if (method == "largevis") -result else cost$Cp - result
+  }
+  cost
 }

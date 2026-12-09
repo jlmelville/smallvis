@@ -37,8 +37,8 @@ fft_bernoulli_grid_cpp <- function(d2, method, eps, gr_eps, a, b, radius, gradie
     .Call(`_smallvis_fft_bernoulli_grid_cpp`, d2, method, eps, gr_eps, a, b, radius, gradient, n_threads)
 }
 
-fft_bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight = NULL) {
-    .Call(`_smallvis_fft_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, grid_force, grid_mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight)
+bernoulli_finish_cpp <- function(indices, indptr, P_data, embedding, far_force, mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight = NULL) {
+    .Call(`_smallvis_bernoulli_finish_cpp`, indices, indptr, P_data, embedding, far_force, mass, method, eps, gr_eps, a, b, gamma, radius, n_threads, head_weight)
 }
 
 bh_largevis_gradient_cpp <- function(indices, indptr, P_data, embedding, theta, n_threads, gamma, gr_eps) {
@@ -151,6 +151,10 @@ mutual_workspace_cpp <- function(rebuild_interval) {
 
 mutual_cauchy_cpp <- function(Y, theta, mass_only, n_threads = 0L, workspace = NULL) {
     .Call(`_smallvis_mutual_cauchy_cpp`, Y, theta, mass_only, n_threads, workspace)
+}
+
+mutual_umap_field_cpp <- function(Y, theta, n_threads, a, b, stabilization, eps, gradient) {
+    .Call(`_smallvis_mutual_umap_field_cpp`, Y, theta, n_threads, a, b, stabilization, eps, gradient)
 }
 
 find_beta_knn_cpp <- function(knn_distances, knn_indices, perplexity = 15, tol = 1e-5, max_tries = 50L, ret_sparse = FALSE, n_threads = 1L, shift_rows = FALSE) {

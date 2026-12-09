@@ -20,14 +20,14 @@ test_that("expected UMAP updates use the anchor degree and Python kernels", {
     next_y <- Y -
       .1 * vapply(diff, function(d) rowSums(d * F), numeric(nrow(Y)))
     ref <- sweep(next_y, 2, colMeans(next_y))
-    for (backend in c("exact", "bh", "fft")) {
+    for (backend in c("exact", "bh", "fft", "mutual")) {
       method <- list(
         "umap",
         min_dist = .1,
         negative_sample_rate = rate,
         repulsion = backend
       )
-      if (backend == "bh") {
+      if (backend %in% c("bh", "mutual")) {
         method$theta <- 0
       }
       if (backend == "fft") {

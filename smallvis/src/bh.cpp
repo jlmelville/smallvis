@@ -1006,20 +1006,19 @@ NumericMatrix fft_bernoulli_grid_cpp(const NumericMatrix &d2,
 }
 
 // [[Rcpp::export(rng = false)]]
-SEXP fft_bernoulli_finish_cpp(
+SEXP bernoulli_finish_cpp(
     const IntegerVector &indices, const IntegerVector &indptr,
     const NumericVector &P_data, const NumericMatrix &embedding,
-    Nullable<NumericMatrix> grid_force, double grid_mass,
-    const std::string &method, double eps, double gr_eps, double a, double b,
-    double gamma, double radius, std::size_t n_threads,
-    Nullable<NumericVector> head_weight = R_NilValue) {
+    Nullable<NumericMatrix> far_force, double mass, const std::string &method,
+    double eps, double gr_eps, double a, double b, double gamma, double radius,
+    std::size_t n_threads, Nullable<NumericVector> head_weight = R_NilValue) {
   const auto Y = as<std::vector<double>>(transpose(embedding));
   return with_bernoulli_kernel(
       method, eps, gr_eps, a, b, [&](const auto &kernel) -> SEXP {
-        const bool gradient = grid_force.isNotNull();
+        const bool gradient = far_force.isNotNull();
         const BernoulliGridKernel split(kernel, radius, gradient);
         if (gradient) {
-          const NumericMatrix force(grid_force);
+          const NumericMatrix force(far_force);
           auto result = as<std::vector<double>>(transpose(force));
           bernoulli_near_pairs(Y, radius, n_threads, split, result);
           scale_repulsion(result, -gamma, head_weight);
@@ -1037,8 +1036,7 @@ SEXP fft_bernoulli_finish_cpp(
                                 : 0.0;
         return wrap(sparse_log_weight_sum(indices.begin(), indptr.begin(),
                                           P_data.begin(), Y, n_threads, kernel,
-                                          0.0,
-                                          -gamma * (grid_mass + near_mass)) +
+                                          0.0, -gamma * (mass + near_mass)) +
                     diag);
       });
 }

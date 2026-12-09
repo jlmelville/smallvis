@@ -1,4 +1,4 @@
-mutual_settings <- function(theta, n_threads) {
+check_mutual_theta <- function(theta) {
   if (
     !is.numeric(theta) ||
       is.complex(theta) ||
@@ -8,6 +8,10 @@ mutual_settings <- function(theta, n_threads) {
   ) {
     stop("Mutual tree theta must be finite and nonnegative")
   }
+}
+
+mutual_settings <- function(theta, n_threads) {
+  check_mutual_theta(theta)
   list(
     repulsion = "mutual",
     label = "Mutual tree",
@@ -143,4 +147,71 @@ mutual_chsne <- function(
     nn,
     engine = mutual_settings(theta, n_threads)
   )
+}
+
+mutual_umap <- function(
+  perplexity,
+  inp_kernel = "skd",
+  symmetrize = "umap",
+  spread = 1,
+  min_dist = 0.001,
+  gr_eps = 0.1,
+  eps = 1e-9,
+  row_weight = NULL,
+  n_threads = 0,
+  theta = 0.5,
+  nn = "approximate",
+  negative_sample_rate = NULL
+) {
+  check_mutual_theta(theta)
+  cost <- bhumap(
+    perplexity,
+    inp_kernel,
+    symmetrize,
+    spread,
+    min_dist,
+    gr_eps,
+    eps,
+    row_weight,
+    n_threads,
+    theta,
+    nn,
+    negative_sample_rate
+  )
+  sampled <- !is.null(negative_sample_rate)
+  method <- if (sampled) "sampled_umap" else "umap"
+  stabilization <- if (sampled) 0.001 else eps + gr_eps
+  evaluate <- function(cost, Y, gradient) {
+    field <- mutual_umap_field_cpp(
+      Y,
+      theta,
+      n_threads,
+      cost$a,
+      cost$b,
+      stabilization,
+      eps,
+      gradient
+    )
+    bernoulli_finish(
+      cost,
+      Y,
+      if (gradient) field else NULL,
+      if (gradient) 0 else field,
+      method,
+      eps,
+      gr_eps,
+      cost$a,
+      cost$b,
+      1,
+      0,
+      n_threads
+    )
+  }
+  cost$gr <- function(cost, Y) evaluate(cost, Y, TRUE)
+  if (!sampled) {
+    cost$pfn <- function(cost, Y) evaluate(cost, Y, FALSE)
+  }
+  cost$repulsion <- "mutual"
+  cost$gradient_only <- cost$gradient_only || theta > 0
+  cost
 }

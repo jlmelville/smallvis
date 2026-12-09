@@ -1,4 +1,4 @@
-test_that("mutual tree uses the public sparse input and exact limit for five objectives", {
+test_that("mutual tree uses the public sparse input and exact limit for six objectives", {
   X <- cbind(seq_len(60), sin(seq_len(60)), cos(seq_len(60)))
   nn <- get_nn(stats::dist(X), k = 10L)
   Y <- cbind(sin(seq_len(60)), cos(seq_len(60)))
@@ -19,7 +19,7 @@ test_that("mutual tree uses the public sparse input and exact limit for five obj
       ...
     )
   }
-  for (method in c("tsne", "tee", "jssne", "hlsne", "chsne")) {
+  for (method in c("tsne", "tee", "jssne", "hlsne", "chsne", "umap")) {
     options <- switch(
       method,
       tsne = list(eps = 0.1),
@@ -42,7 +42,8 @@ test_that("mutual tree uses the public sparse input and exact limit for five obj
     expect_equal(mutual$Y, bh$Y, tolerance = 1e-11)
     expect_equal(mutual$costs, bh$costs, tolerance = 1e-11)
     default <- run(list(method, repulsion = "mutual"))
-    explicit <- run(list(method, repulsion = "mutual", theta = 0.35))
+    theta <- if (method == "umap") 0.5 else 0.35
+    explicit <- run(list(method, repulsion = "mutual", theta = theta))
     expect_identical(default$Y, explicit$Y)
     expect_identical(default$costs, explicit$costs)
   }
@@ -65,6 +66,27 @@ test_that("hard cell expansions include both cells and exclude self", {
   expect_true(all(coincident$force == 0))
 })
 
+test_that("UMAP cell expansions approximate the repulsive field and complement loss", {
+  i <- seq_len(512)
+  Y <- cbind(sin(1.1 * i) + i %% 6, cos(0.51 * i) + i %% 4)
+  d2 <- as.matrix(stats::dist(Y))^2
+  a <- 1.5
+  b <- 0.895
+  eps <- 1e-4
+  stabilization <- 0.1 + eps
+  q <- 1 / (1 + a * d2^b)
+  weights <- b * q / (d2 + stabilization)
+  force <- rowSums(weights) * Y - weights %*% Y
+  loss <- log1p(eps) - log1p(eps - q)
+  diag(loss) <- 0
+
+  tree <- function(gradient) {
+    mutual_umap_field_cpp(Y, 0.5, 2L, a, b, stabilization, eps, gradient)
+  }
+  expect_lt(sqrt(sum((tree(TRUE) - force)^2) / sum(force^2)), 0.025)
+  expect_lt(abs(tree(FALSE) / sum(loss) - 1), 0.002)
+})
+
 test_that("mutual tree rejects incompatible controls before graph setup", {
   run <- function(method = list("tsne", repulsion = "mutual"), ...) {
     smallvis(
@@ -79,7 +101,7 @@ test_that("mutual tree rejects incompatible controls before graph setup", {
   expect_error(run(k = 3), "Mutual tree requires k = 2")
   expect_error(run(theta = -1), "finite and nonnegative")
   expect_error(
-    run(list("umap", repulsion = "mutual")),
+    run(list("tumap", repulsion = "mutual")),
     "Mutual tree repulsion supports"
   )
   expect_error(

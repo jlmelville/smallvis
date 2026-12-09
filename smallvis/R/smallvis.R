@@ -145,7 +145,7 @@
 #'     twice the number of observations. Positive edges move both endpoints.
 #'     Uses Python UMAP's radial attraction and its 0.001-stabilized repulsion
 #'     before clipping. Updates are synchronous and have no per-draw clipping.
-#'     Applies to exact, Barnes-Hut and FFT repulsion. The default NULL uses
+#'     Applies to exact, Barnes-Hut, FFT and mutual-tree repulsion. The default NULL uses
 #'     the fuzzy cross-entropy formulation with its usual gr_eps.
 #'    }
 #'    \item \code{"ibumap"}
@@ -255,6 +255,12 @@
 #' among workers with private force and mass accumulators, then combined in a
 #' fixed order. Tree construction and field propagation are serial.
 #' \code{n_threads} also applies to neighbor calibration and sparse gradients.
+#'
+#' Two-dimensional UMAP also supports \code{repulsion = "mutual"}, with or
+#' without \code{negative_sample_rate}. The default is \code{theta = 0.5}.
+#' A cell pair is summarized when the sum of its radii is smaller than
+#' \code{theta} times the distance between its centroids. Set \code{theta = 0}
+#' for direct pairwise sums.
 #'
 #' For mutual-tree t-SNE, set \code{rebuild_interval = 4} in the method list
 #' to rebuild on gradient updates 1, 5, 9, and so on. Between rebuilds, the
@@ -778,7 +784,7 @@
 #'   Barnes-Hut UMAP and t-UMAP and all three approximate Jensen-Shannon SNE methods require a positive
 #'   epsilon.
 #' @param theta Tree opening threshold. The default is \code{0.5} for
-#'   Barnes-Hut and \code{0.35} for the mutual tree. Smaller values open more
+#'   Barnes-Hut and mutual-tree UMAP, and \code{0.35} for other mutual trees. Smaller values open more
 #'   cells. Zero evaluates the repulsive sum exactly for the chosen input
 #'   affinities. Set this directly or in the \code{method} list.
 #' @param bh If \code{TRUE}, approximate repulsive interactions with Barnes-Hut
@@ -2246,9 +2252,11 @@ create_cost <- function(
       }
       if (
         repulsion == "mutual" &&
-          !method %in% c("tsne", "tee", "jssne", "hlsne", "chsne")
+          !method %in% c("tsne", "tee", "jssne", "hlsne", "chsne", "umap")
       ) {
-        stop("Mutual tree repulsion supports tsne, tee, jssne, hlsne and chsne")
+        stop(
+          "Mutual tree repulsion supports tsne, tee, jssne, hlsne, chsne and umap"
+        )
       }
       if (repulsion %in% c("mutual", "hybrid")) {
         # Let the mutual constructor supply its own opening threshold.
@@ -2296,7 +2304,7 @@ create_cost <- function(
   shared <- remove_nulls(shared[intersect(names(shared), param_names)])
   methodlist <- lmerge(methodlist, shared)
   precomputed <- !custom &&
-    method %in% c("umap", "bhumap", "fft_umap", "ibumap") &&
+    method %in% c("umap", "bhumap", "fft_umap", "mutual_umap", "ibumap") &&
     identical(methodlist$inp_kernel, "precomputed")
   if (precomputed) {
     methodlist$inp_kernel <- "skd"
