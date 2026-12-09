@@ -382,7 +382,8 @@ epsilon.</p></dd>
 
 
 <dt id="arg-inp-kernel">inp_kernel<a class="anchor" aria-label="anchor" href="#arg-inp-kernel"></a></dt>
-<dd><p>For t-SNE-like methods, determines how the input
+<dd><p>UMAP and ibUMAP accept <code>"precomputed"</code> for a sparse
+fuzzy membership graph (see Repulsion methods). For t-SNE-like methods, determines how the input
 similarities are calculated. Possible values are:</p><ul><li><p><code>"gaussian"</code> Gaussian kernel using the target
 <code>perplexity</code>.</p></li>
 <li><p><code>"nngaussian"</code> Gaussian kernel using the target
@@ -531,6 +532,11 @@ to the <code>method</code> parameter are:</p><ul><li><p><code>"tsne"</code> t-Di
   smoothed k-nearest-neighbor distances,
   rather than perplexity (the procedure is similar, however). The value
   of k is controlled by the <code>perplexity</code> parameter.</p></li>
+<li><p><code>"ibumap"</code> synchronous ibUMAP in two dimensions. It uses
+  scheduled positive edges and a capped, degree-weighted repulsive field
+  (Chen et al., <a href="https://arxiv.org/abs/2610.01445v1" class="external-link">https://arxiv.org/abs/2610.01445v1</a>).
+  Defaults are 15 neighbors, a normalized Laplacian start scaled to unit
+  standard deviation, and 200 updates starting at learning rate 1.</p></li>
 <li><p><code>"tumap"</code> Like UMAP, except the output weight function is the
   t-distribution with one degree of freedom, like t-SNE and LargeVis. This
   simplifies the gradient calculation compared to UMAP, so it runs faster.</p></li>
@@ -635,7 +641,31 @@ to use. Subsequent elements must be named values specifying the parameters.</p>
     points are more evenly distributed, while smaller values allow the
     algorithm to optimise more accurately with regard to local structure.
     Sensible values are in the range 0.001 to 0.5". Default is <code>0.001</code>.</p></li>
+<li><p><code>negative_sample_rate</code> A nonnegative rate (e.g. 5) selects the
+    expected negative-sampling update. For head i the weight on uniform
+    repulsion from all points is rate times its weighted degree divided by
+    twice the number of observations. Positive edges move both endpoints.
+    Uses Python UMAP's radial attraction and its 0.001-stabilized repulsion
+    before clipping. Updates are synchronous and have no per-draw clipping.
+    Applies to exact, Barnes-Hut and FFT repulsion. The default NULL uses
+    the fuzzy cross-entropy formulation with its usual gr_eps.</p></li>
 </ul></li>
+<li><p><code>"ibumap"</code></p><ul><li><p><code>repulsion</code> <code>"fft"</code> (default) or <code>"exact"</code>.</p></li>
+<li><p><code>fft_backend</code> <code>"stats"</code> (default), <code>"fftwtools"</code>,
+   or <code>"zufft"</code> for single-bin interpolation. <code>"zufft-bilinear"</code>
+   interpolates on half the adaptive box count per axis.</p></li>
+<li><p><code>repulsion_schedule</code> <code>"constant"</code> weights each head by
+   its pruned graph degree. <code>"event"</code> uses the current positive event count.</p></li>
+<li><p><code>negative_sample_rate</code>, <code>repulsion_strength</code> The
+   effective number of negatives (default 5) and the repulsive kernel
+   multiplier before capping (default 1).</p></li>
+<li><p><code>a</code>, <code>b</code> Positive curve parameters. Defaults correspond
+   to spread 1 and minimum distance 0.1.</p></li>
+</ul><p>ibUMAP uses a linearly decaying learning rate. Select <code>opt = "steepd"</code>
+   (default) or supply e.g. <code>opt = list("nag", eta = 0.1, mu = 0.9)</code>.
+   Its output preserves the coordinate frame of the final update.
+   Both ibUMAP and ordinary UMAP with a negative sample rate omit scalar
+   costs. Their epoch callbacks receive NA for cost.</p></li>
 <li><p><code>"tUMAP"</code></p><ul><li><p><code>gr_eps</code> Epsilon used in the gradient to prevent
     division by zero. Default is <code>0.1</code>.</p></li>
 </ul></li>
@@ -721,7 +751,8 @@ and score uses the current coordinates to choose the evaluator. The fit
 releases its FFT workspace when it switches to the tree and can switch
 back if the grid shrinks. Without the optional <span class="pkg">zufft</span> package it
 uses the mutual tree throughout. Both evaluators honor <code>n_threads</code>.
-The FFT stage accepts <code>grid_interval</code> and <code>fft_reuse</code>, and
+The FFT stage accepts <code>grid_interval</code>, <code>fft_reuse</code>,
+<code>fft_kernel_cache</code>, and <code>fft_normalization</code>, and
 the tree stage accepts <code>theta</code> (default 0.35). Use a gradient-only
 optimizer such as the default <code>"dbd"</code>.</p>
 <p><code>bh = TRUE</code> selects Barnes-Hut and conflicts with any other explicit
@@ -733,8 +764,12 @@ repulsive interactions for the chosen input affinities.</p>
 and approximate neighbor search, except UMAP, which uses <code>"skd"</code>.
 To compare repulsion methods on the same affinities, set <code>inp_kernel</code>
 and supply the same neighbors to each.</p>
+<p>With UMAP or ibUMAP, <code>inp_kernel = "precomputed"</code> takes a symmetric,
+square sparse fuzzy membership matrix as <code>X</code>, with a zero diagonal
+and weights in [0, 1]. Supply the same <code>Y_init</code> matrix to compare
+layouts from identical graphs and starts.</p>
 <p>FFT requires two output dimensions and a gradient-only optimizer such as
-the default <code>"dbd"</code>. It reports an approximate scalar objective.
+the default <code>"dbd"</code>. Methods with a scalar objective report its approximation.
 FFT sparse edge calculations run in native code and use <code>n_threads</code>.
 SSNE, HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use exact repulsion
 if the off-diagonal normalization is too small to resolve on the FFT grid.
@@ -767,6 +802,22 @@ The following options go in the <code>method</code> list:</p><dl><dt><code>fft_b
   <code>fft_backend = "zufft"</code>. The zufft t-SNE path reuses the unit-charge
   spectrum in its existing FFT buffers. Set <code>FALSE</code> to disable reuse,
   which can save memory on other FFT paths.</p></dd>
+
+  <dt><code>fft_kernel_cache</code></dt>
+<dd><p>For zufft t-SNE, set <code>TRUE</code> to
+  blend cached kernel spectra at the two log-spaced widths bracketing the
+  grid width (64 levels per octave). The default, <code>FALSE</code>, computes
+  spectra at the exact grid width.
+  This option also applies to the FFT stage of hybrid t-SNE.</p></dd>
+
+  <dt><code>fft_normalization</code></dt>
+<dd><p>For zufft t-SNE, <code>"parseval"</code>
+  (default) estimates the normalizer from the Cauchy kernel spectrum.
+  Set <code>"three-field"</code> to estimate it from the three squared-Cauchy
+  fields used for repulsion. This saves a kernel transform on uncached
+  gradient calls and can change the approximate gradient and final layout.
+  Score-only calls also compute the three fields and can take longer.
+  This option applies to the FFT stage of hybrid t-SNE as well.</p></dd>
 
 
 </dl></div>

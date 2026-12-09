@@ -2,6 +2,28 @@
 
 ## smallvis 0.0.2.9001
 
+- Zufft t-SNE uses the requested workers for interpolation weights and
+  field gathers on layouts with at least 49,152 points.
+
+- Zufft t-SNE accepts `fft_normalization = "three-field"` in the method
+  list to derive its normalizer from the repulsive fields. The default
+  is `"parseval"`. Either normalizer can use the kernel cache.
+
+- For t-SNE with zufft, set `fft_kernel_cache = TRUE` in the method list
+  to blend cached kernel spectra on the unrounded particle grid. The
+  default uses exact-width Parseval normalization.
+
+- Use `method = "ibumap"` in
+  [`smallvis()`](https://jlmelville.github.io/smallvis/package/reference/smallvis.md)
+  for synchronous ibUMAP. It accepts feature data, saved neighbors, or a
+  sparse fuzzy graph with `inp_kernel = "precomputed"`. Use
+  `fft_backend = "zufft-bilinear"` in the method list for bilinear
+  interpolation on half the adaptive grid.
+
+- Ordinary UMAP accepts `negative_sample_rate` in the method list for
+  degree-weighted repulsion with Python-style kernels. Exact,
+  Barnes-Hut, and FFT evaluation support it.
+
 - Built-in optimizers with a learning rate accept a function of the
   update number for `eta`. Nesterov (`"nag"`) also accepts a function
   for `mu`. Updates are numbered from 1.

@@ -17,7 +17,8 @@ smallvis_perpstep(step_iter = 250, ...)
   Nonnegative whole number of iterations for perplexity stepping. Zero
   skips stepping. A positive budget must allow at least one iteration
   per preliminary perplexity and be less than `max_iter` when
-  preliminary runs are needed.
+  preliminary runs are needed. The default is 50 for ibUMAP and 250 for
+  the other methods.
 
 - ...:
 

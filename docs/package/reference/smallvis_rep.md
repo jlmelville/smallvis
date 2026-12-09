@@ -50,8 +50,9 @@ starts share that input graph, including when using approximate
 neighbors, and each start resets its coordinates and optimizer state.
 Custom constructors prepare their input separately for each run. Runs
 are ranked by the sum of `costs` at their returned coordinates,
-independently of epoch history. Per-run `time_secs` excludes the shared
-input preparation.
+independently of epoch history. Methods without a scalar objective
+require `keep_all = TRUE`. Per-run `time_secs` excludes the shared input
+preparation.
 
 ## Examples
 

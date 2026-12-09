@@ -336,8 +336,9 @@ smallvis(
 
 - inp_kernel:
 
-  For t-SNE-like methods, determines how the input similarities are
-  calculated. Possible values are:
+  UMAP and ibUMAP accept `"precomputed"` for a sparse fuzzy membership
+  graph (see Repulsion methods). For t-SNE-like methods, determines how
+  the input similarities are calculated. Possible values are:
 
   - `"gaussian"` Gaussian kernel using the target `perplexity`.
 
@@ -536,6 +537,12 @@ to the `method` parameter are:
   similar, however). The value of k is controlled by the `perplexity`
   parameter.
 
+- `"ibumap"` synchronous ibUMAP in two dimensions. It uses scheduled
+  positive edges and a capped, degree-weighted repulsive field (Chen et
+  al., <https://arxiv.org/abs/2610.01445v1>). Defaults are 15 neighbors,
+  a normalized Laplacian start scaled to unit standard deviation, and
+  200 updates starting at learning rate 1.
+
 - `"tumap"` Like UMAP, except the output weight function is the
   t-distribution with one degree of freedom, like t-SNE and LargeVis.
   This simplifies the gradient calculation compared to UMAP, so it runs
@@ -667,6 +674,40 @@ Some parameters are available for all (nor nearly all) methods.
     structure. Sensible values are in the range 0.001 to 0.5". Default
     is `0.001`.
 
+  - `negative_sample_rate` A nonnegative rate (e.g. 5) selects the
+    expected negative-sampling update. For head i the weight on uniform
+    repulsion from all points is rate times its weighted degree divided
+    by twice the number of observations. Positive edges move both
+    endpoints. Uses Python UMAP's radial attraction and its
+    0.001-stabilized repulsion before clipping. Updates are synchronous
+    and have no per-draw clipping. Applies to exact, Barnes-Hut and FFT
+    repulsion. The default NULL uses the fuzzy cross-entropy formulation
+    with its usual gr_eps.
+
+- `"ibumap"`
+
+  - `repulsion` `"fft"` (default) or `"exact"`.
+
+  - `fft_backend` `"stats"` (default), `"fftwtools"`, or `"zufft"` for
+    single-bin interpolation. `"zufft-bilinear"` interpolates on half
+    the adaptive box count per axis.
+
+  - `repulsion_schedule` `"constant"` weights each head by its pruned
+    graph degree. `"event"` uses the current positive event count.
+
+  - `negative_sample_rate`, `repulsion_strength` The effective number of
+    negatives (default 5) and the repulsive kernel multiplier before
+    capping (default 1).
+
+  - `a`, `b` Positive curve parameters. Defaults correspond to spread 1
+    and minimum distance 0.1.
+
+  ibUMAP uses a linearly decaying learning rate. Select `opt = "steepd"`
+  (default) or supply e.g. `opt = list("nag", eta = 0.1, mu = 0.9)`. Its
+  output preserves the coordinate frame of the final update. Both ibUMAP
+  and ordinary UMAP with a negative sample rate omit scalar costs. Their
+  epoch callbacks receive NA for cost.
+
 - `"tUMAP"`
 
   - `gr_eps` Epsilon used in the gradient to prevent division by zero.
@@ -769,9 +810,9 @@ score uses the current coordinates to choose the evaluator. The fit
 releases its FFT workspace when it switches to the tree and can switch
 back if the grid shrinks. Without the optional zufft package it uses the
 mutual tree throughout. Both evaluators honor `n_threads`. The FFT stage
-accepts `grid_interval` and `fft_reuse`, and the tree stage accepts
-`theta` (default 0.35). Use a gradient-only optimizer such as the
-default `"dbd"`.
+accepts `grid_interval`, `fft_reuse`, `fft_kernel_cache`, and
+`fft_normalization`, and the tree stage accepts `theta` (default 0.35).
+Use a gradient-only optimizer such as the default `"dbd"`.
 
 `bh = TRUE` selects Barnes-Hut and conflicts with any other explicit
 repulsion choice. With either tree, `theta = 0` directly sums all
@@ -784,14 +825,20 @@ approximate neighbor search, except UMAP, which uses `"skd"`. To compare
 repulsion methods on the same affinities, set `inp_kernel` and supply
 the same neighbors to each.
 
+With UMAP or ibUMAP, `inp_kernel = "precomputed"` takes a symmetric,
+square sparse fuzzy membership matrix as `X`, with a zero diagonal and
+weights in \[0, 1\]. Supply the same `Y_init` matrix to compare layouts
+from identical graphs and starts.
+
 FFT requires two output dimensions and a gradient-only optimizer such as
-the default `"dbd"`. It reports an approximate scalar objective. FFT
-sparse edge calculations run in native code and use `n_threads`. SSNE,
-HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use exact repulsion if
-the off-diagonal normalization is too small to resolve on the FFT grid.
-LargeVis, t-UMAP, and UMAP smooth the kernel for the grid and add a
-direct correction for nearby pairs. The correction can take longer in
-crowded layouts. The following options go in the `method` list:
+the default `"dbd"`. Methods with a scalar objective report its
+approximation. FFT sparse edge calculations run in native code and use
+`n_threads`. SSNE, HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use
+exact repulsion if the off-diagonal normalization is too small to
+resolve on the FFT grid. LargeVis, t-UMAP, and UMAP smooth the kernel
+for the grid and add a direct correction for nearby pairs. The
+correction can take longer in crowded layouts. The following options go
+in the `method` list:
 
 - `fft_backend`:
 
@@ -821,6 +868,23 @@ crowded layouts. The following options go in the `method` list:
   zufft t-SNE path reuses the unit-charge spectrum in its existing FFT
   buffers. Set `FALSE` to disable reuse, which can save memory on other
   FFT paths.
+
+- `fft_kernel_cache`:
+
+  For zufft t-SNE, set `TRUE` to blend cached kernel spectra at the two
+  log-spaced widths bracketing the grid width (64 levels per octave).
+  The default, `FALSE`, computes spectra at the exact grid width. This
+  option also applies to the FFT stage of hybrid t-SNE.
+
+- `fft_normalization`:
+
+  For zufft t-SNE, `"parseval"` (default) estimates the normalizer from
+  the Cauchy kernel spectrum. Set `"three-field"` to estimate it from
+  the three squared-Cauchy fields used for repulsion. This saves a
+  kernel transform on uncached gradient calls and can change the
+  approximate gradient and final layout. Score-only calls also compute
+  the three fields and can take longer. This option applies to the FFT
+  stage of hybrid t-SNE as well.
 
 ## Output initialization
 
