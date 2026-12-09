@@ -15,6 +15,9 @@
   It accepts feature data, saved neighbors, or a sparse fuzzy graph with
   `inp_kernel = "precomputed"`. Use `fft_backend = "zufft-bilinear"` in the
   method list for bilinear interpolation on half the adaptive grid.
+  Set `kernel = "cauchy-odds"` in the same list for Cauchy-odds attraction
+  and repulsion. Its default `negative_sample_rate` is 20. The standard
+  ibUMAP kernel defaults to 5.
 * Ordinary UMAP accepts `negative_sample_rate` in the method list for
   degree-weighted repulsion with Python-style kernels. Exact, Barnes-Hut,
   FFT, and mutual-tree evaluation support it. Set `repulsion = "mutual"` for

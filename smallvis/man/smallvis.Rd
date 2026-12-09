@@ -428,7 +428,7 @@ to the \code{method} parameter are:
   rather than perplexity (the procedure is similar, however). The value
   of k is controlled by the \code{perplexity} parameter.
   \item \code{"ibumap"} synchronous ibUMAP in two dimensions. It uses
-  scheduled positive edges and a capped, degree-weighted repulsive field
+  scheduled positive edges and, by default, a capped, degree-weighted repulsive field
   (Chen et al., \url{https://arxiv.org/abs/2610.01445v1}).
   Defaults are 15 neighbors, a normalized Laplacian start scaled to unit
   standard deviation, and 200 updates starting at learning rate 1.
@@ -557,17 +557,22 @@ Some parameters are available for all (nor nearly all) methods.
    }
    \item \code{"ibumap"}
    \itemize{
+   \item{\code{kernel}} The output kernel. \code{"umap"} (default) uses
+   the ibUMAP forces. \code{"cauchy-odds"} uses Cauchy odds \code{1/(1+s)}
+   for squared distance \code{s}, giving affinity \code{1/(2+s)}.
+   Both the attractive and repulsive forces use this affinity.
    \item{\code{repulsion}} \code{"fft"} (default) or \code{"exact"}.
    \item{\code{fft_backend}} \code{"stats"} (default), \code{"fftwtools"},
    or \code{"zufft"} for single-bin interpolation. \code{"zufft-bilinear"}
    interpolates on half the adaptive box count per axis.
    \item{\code{repulsion_schedule}} \code{"constant"} weights each head by
    its pruned graph degree. \code{"event"} uses the current positive event count.
-   \item{\code{negative_sample_rate}, \code{repulsion_strength}} The
-   effective number of negatives (default 5) and the repulsive kernel
-   multiplier before capping (default 1).
-   \item{\code{a}, \code{b}} Positive curve parameters. Defaults correspond
-   to spread 1 and minimum distance 0.1.
+   \item{\code{negative_sample_rate}} Effective number of negatives. Defaults
+   to 5 for \code{"umap"} and 20 for \code{"cauchy-odds"}.
+   \item{\code{repulsion_strength}} Repulsive kernel multiplier (default 1).
+   The \code{"umap"} kernel caps the resulting coefficient at 4.
+   \item{\code{a}, \code{b}} Positive curve parameters for \code{kernel = "umap"}.
+   Defaults correspond to spread 1 and minimum distance 0.1.
    }
    ibUMAP uses a linearly decaying learning rate. Select \code{opt = "steepd"}
    (default) or supply e.g. \code{opt = list("nag", eta = 0.1, mu = 0.9)}.

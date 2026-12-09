@@ -11,8 +11,14 @@ ibumap <- function(
   b = 0.8950608779639974,
   repulsion_strength = 1,
   negative_sample_rate = 5,
-  n_threads = 0
+  n_threads = 0,
+  kernel = c("umap", "cauchy-odds")
 ) {
+  kernel <- match.arg(kernel)
+  cauchy_odds <- kernel == "cauchy-odds"
+  if (cauchy_odds && missing(negative_sample_rate)) {
+    negative_sample_rate <- 20
+  }
   repulsion <- match.arg(repulsion)
   schedule <- match.arg(repulsion_schedule)
   for (v in list(a, b, negative_sample_rate, repulsion_strength)) {
@@ -51,7 +57,8 @@ ibumap <- function(
           a,
           b,
           repulsion_strength,
-          workers
+          workers,
+          cauchy_odds
         )
       }
       if (opt$use_momentum) opt$zero <- matrix(0, nrow(Y), 2L)
@@ -68,7 +75,8 @@ ibumap <- function(
       alpha,
       a,
       b,
-      workers
+      workers,
+      cauchy_odds
     )
     field <- if (repulsion == "fft") {
       ibumap_fft(
@@ -78,10 +86,11 @@ ibumap <- function(
         repulsion_strength,
         transform,
         opt$workspace,
-        bilinear
+        bilinear,
+        cauchy_odds
       )
     } else {
-      ibumap_direct(Y, a, b, repulsion_strength)
+      ibumap_direct(Y, a, b, repulsion_strength, cauchy_odds)
     }
     degree <- if (schedule == "constant") state$degree else attraction$active
     update <- ibumap_update_cpp(
@@ -154,16 +163,19 @@ ibumap_graph <- function(graph, n_epochs) {
   )
 }
 
-ibumap_kernel <- function(s, a, b, gamma) {
+ibumap_kernel <- function(s, a, b, gamma, cauchy_odds = FALSE) {
+  if (cauchy_odds) {
+    return(2 * gamma / ((1 + s) * (2 + s)))
+  }
   pmin(2 * gamma * b / ((0.001 + s) * (1 + a * s^b)), 4)
 }
 
-ibumap_direct <- function(Y, a, b, gamma) {
+ibumap_direct <- function(Y, a, b, gamma, cauchy_odds = FALSE) {
   field <- matrix(0, nrow(Y), 2L)
   for (i in seq_len(nrow(Y))) {
     dx <- Y[i, 1L] - Y[, 1L]
     dy <- Y[i, 2L] - Y[, 2L]
-    k <- ibumap_kernel(dx^2 + dy^2, a, b, gamma)
+    k <- ibumap_kernel(dx^2 + dy^2, a, b, gamma, cauchy_odds)
     field[i, ] <- c(sum(k * dx), sum(k * dy))
   }
   field
@@ -176,7 +188,8 @@ ibumap_fft <- function(
   gamma,
   transform,
   workspace = NULL,
-  bilinear = FALSE
+  bilinear = FALSE,
+  cauchy_odds = FALSE
 ) {
   n <- nrow(Y)
   limits <- range(Y)
@@ -250,7 +263,13 @@ ibumap_fft <- function(
   )
   grid <- list(XY = Y, S = S, nodes = rep(boxes, 2L), side = rep(2 * boxes, 2L))
   offsets <- c(0:(boxes - 1), boxes, (boxes - 1):1) * width
-  kernel <- ibumap_kernel(outer(offsets^2, offsets^2, "+"), a, b, gamma)
+  kernel <- ibumap_kernel(
+    outer(offsets^2, offsets^2, "+"),
+    a,
+    b,
+    gamma,
+    cauchy_odds
+  )
   # The middle row and column are the unused padding at lag +/-boxes.
   kernel[boxes + 1L, ] <- kernel[, boxes + 1L] <- 0
   convolve <- fft_grid_convolver(grid, transform, mass_only = FALSE)

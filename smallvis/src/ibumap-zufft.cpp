@@ -30,13 +30,15 @@ struct IBUMAPGrid {
   const zufft_api *api;
   const double a, b, gamma;
   const int workers;
+  const bool cauchy_odds;
   std::vector<int> bins;
   std::vector<std::array<double, 4>> weights;
   std::vector<double> moments, frequency;
   std::deque<Kernel> kernels;
 
-  IBUMAPGrid(double a, double b, double gamma, int workers)
-      : api(zufft_api_get()), a(a), b(b), gamma(gamma), workers(workers) {
+  IBUMAPGrid(double a, double b, double gamma, int workers, bool cauchy_odds)
+      : api(zufft_api_get()), a(a), b(b), gamma(gamma), workers(workers),
+        cauchy_odds(cauchy_odds) {
     if (workers < 1)
       stop("Invalid ibUMAP worker count");
     if (!api)
@@ -46,6 +48,13 @@ struct IBUMAPGrid {
   void check(int status) const {
     if (status != ZUFFT_OK)
       stop("zufft: %s", api->message());
+  }
+
+  double repulsion(double s) const {
+    if (cauchy_odds)
+      return 2 * gamma / ((1 + s) * (2 + s));
+    return std::min(4.0,
+                    2 * gamma * b / ((0.001 + s) * (1 + a * std::pow(s, b))));
   }
 
   const std::vector<double> &kernel(int boxes, double width,
@@ -69,11 +78,7 @@ struct IBUMAPGrid {
       for (int x = 0; x < side; ++x) {
         const double dx = std::min(x, side - x) * width;
         const double s = dx * dx + dy * dy;
-        moments[x + side * y] =
-            x == boxes || y == boxes
-                ? 0.0
-                : std::min(4.0, 2 * gamma * b /
-                                    ((0.001 + s) * (1 + a * std::pow(s, b))));
+        moments[x + side * y] = x == boxes || y == boxes ? 0.0 : repulsion(s);
       }
     }
     Kernel entry{width, std::vector<double>(size)};
@@ -88,8 +93,9 @@ struct IBUMAPGrid {
 
 // [[Rcpp::export(rng = false)]]
 SEXP ibumap_zufft_workspace_cpp(double a, double b, double gamma,
-                                int workers = 1) {
-  return XPtr<IBUMAPGrid>(new IBUMAPGrid(a, b, gamma, workers), true);
+                                int workers = 1, bool cauchy_odds = false) {
+  return XPtr<IBUMAPGrid>(new IBUMAPGrid(a, b, gamma, workers, cauchy_odds),
+                          true);
 }
 
 // [[Rcpp::export(rng = false)]]

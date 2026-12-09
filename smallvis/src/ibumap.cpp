@@ -11,7 +11,8 @@ using namespace Rcpp;
 List ibumap_attraction_cpp(const IntegerVector &p, const IntegerVector &tails,
                            const NumericMatrix &Y, const NumericVector &period,
                            NumericVector due, int epoch, double alpha, double a,
-                           double b, int workers = 1) {
+                           double b, int workers = 1,
+                           bool cauchy_odds = false) {
   if (workers < 1)
     stop("Invalid ibUMAP worker count");
   const int n = Y.nrow();
@@ -36,8 +37,13 @@ List ibumap_attraction_cpp(const IntegerVector &p, const IntegerVector &tails,
         const double dy = y[i] - y[j];
         const double s = dx * dx + dy * dy;
         if (s > 0) {
-          const double w = a * std::pow(s, b);
-          const double coeff = -2 * b * (w / s) / (1 + w);
+          double coeff;
+          if (cauchy_odds) {
+            coeff = -2 / (2 + s);
+          } else {
+            const double w = a * std::pow(s, b);
+            coeff = -2 * b * (w / s) / (1 + w);
+          }
           dx_out[i] += alpha * std::clamp(coeff * dx, -4.0, 4.0);
           dy_out[i] += alpha * std::clamp(coeff * dy, -4.0, 4.0);
         }

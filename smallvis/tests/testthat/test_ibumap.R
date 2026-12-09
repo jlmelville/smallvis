@@ -198,6 +198,28 @@ for (backend in c("stats", "zufft")) {
   )
 }
 
+test_that("Cauchy odds uses matched forces and a configurable negative rate", {
+  graph <- Matrix::sparseMatrix(i = 1, j = 2, x = 1, symmetric = TRUE)
+  # Unit separation, also one bin apart on the 50-box single-bin mesh.
+  Y <- rbind(c(0, 50), c(1, 50))
+  outward <- rbind(c(-1, 0), c(1, 0))
+  fit <- function(epochs, ...) {
+    ib_graph_fit(graph, Y, epochs, kernel = "cauchy-odds", ...)
+  }
+  # At s = 1 the repulsive coefficient is 1/3 and the head weight is rate/4.
+  expect_equal(fit(1, repulsion = "exact"), Y + (20 / 12) * outward)
+  expect_equal(fit(1, fft_backend = "stats"), Y + (20 / 12) * outward)
+  expect_equal(
+    fit(1, repulsion = "exact", negative_sample_rate = 10),
+    Y + (10 / 12) * outward
+  )
+  # With repulsion disabled, the edge first attracts on the second update.
+  expect_equal(
+    fit(2, repulsion = "exact", negative_sample_rate = 0),
+    Y - (2 / 3) * outward
+  )
+})
+
 test_that("ibUMAP prunes before degree weighting and clips attraction by axis", {
   g <- Matrix::sparseMatrix(
     i = c(1, 1, 2),
