@@ -11,9 +11,8 @@ Rplots.pdf
 /smallvis/check/
 /smallvis/docs/
 
-# Local plans, experiment notes, and generated benchmark results
+# Local plans, experiments, and benchmarks
 /plans/
 /experiments/
 /EXECPLAN*.md
-/benchmarks/**/REPORT.md
-/benchmarks/**/*.csv
+/benchmarks/
