@@ -147,10 +147,15 @@ ibumap <- function(
       workers
     )
     degree <- if (schedule == "constant") state$degree else attraction$active
-    weight <- negative_sample_rate * degree / (2 * n)
-    repel <- field(Y) * (alpha * weight)
-    scale <- pmin(1, (4 * alpha) / (sqrt(rowSums(repel^2)) + 1e-12))
-    Y <- Y + (attraction$displacement * state$damping + repel * scale)
+    Y <- ibumap_update_cpp(
+      Y,
+      attraction$displacement,
+      field(Y),
+      degree,
+      state$damping,
+      alpha,
+      negative_sample_rate
+    )
     alpha <- learning_rate * (1 - epoch / n_epochs)
   }
   Y

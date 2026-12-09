@@ -589,6 +589,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ibumap_update_cpp
+NumericMatrix ibumap_update_cpp(const NumericMatrix& Y, const NumericMatrix& attraction, const NumericMatrix& field, const NumericVector& degree, const NumericVector& damping, double alpha, double negative_sample_rate);
+RcppExport SEXP _smallvis_ibumap_update_cpp(SEXP YSEXP, SEXP attractionSEXP, SEXP fieldSEXP, SEXP degreeSEXP, SEXP dampingSEXP, SEXP alphaSEXP, SEXP negative_sample_rateSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type attraction(attractionSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type field(fieldSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type degree(degreeSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type damping(dampingSEXP);
+    Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
+    Rcpp::traits::input_parameter< double >::type negative_sample_rate(negative_sample_rateSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_update_cpp(Y, attraction, field, degree, damping, alpha, negative_sample_rate));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mutual_workspace_cpp
 SEXP mutual_workspace_cpp(int rebuild_interval);
 RcppExport SEXP _smallvis_mutual_workspace_cpp(SEXP rebuild_intervalSEXP) {
@@ -684,6 +700,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_ibumap_zufft_workspace_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_workspace_cpp, 4},
     {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 6},
     {"_smallvis_ibumap_attraction_cpp", (DL_FUNC) &_smallvis_ibumap_attraction_cpp, 10},
+    {"_smallvis_ibumap_update_cpp", (DL_FUNC) &_smallvis_ibumap_update_cpp, 7},
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 1},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 8},

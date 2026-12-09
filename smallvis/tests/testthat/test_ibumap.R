@@ -53,6 +53,21 @@ test_that("ibUMAP fields, head weights and attraction match upstream snapshots",
       )
       degree <- if (schedule == "event") attr$active else state$degree
       expect_lt(max(abs(16 * degree / 12 - r$weight)), 5e-7)
+      weight <- 16 * degree / (2 * nrow(Y))
+      repel <- field * (alpha * weight)
+      scale <- pmin(1, 4 * alpha / (sqrt(rowSums(repel^2)) + 1e-12))
+      expect_identical(
+        ibumap_update_cpp(
+          Y,
+          attr$displacement,
+          field,
+          degree,
+          state$damping,
+          alpha,
+          16
+        ),
+        Y + (attr$displacement * state$damping + repel * scale)
+      )
     }
   }
 })

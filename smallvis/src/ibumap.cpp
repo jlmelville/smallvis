@@ -47,3 +47,46 @@ List ibumap_attraction_cpp(const IntegerVector &p, const IntegerVector &tails,
   smallvis::parallel_for(n, workers, work);
   return List::create(_["displacement"] = displacement, _["active"] = active);
 }
+
+// R rounds the products before adding them. Keep that order across epochs.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize("fp-contract=off")
+#endif
+// [[Rcpp::export(rng = false)]]
+NumericMatrix ibumap_update_cpp(const NumericMatrix &Y,
+                                const NumericMatrix &attraction,
+                                const NumericMatrix &field,
+                                const NumericVector &degree,
+                                const NumericVector &damping, double alpha,
+                                double negative_sample_rate) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  const int n = Y.nrow();
+  if (Y.ncol() != 2 || attraction.nrow() != n || attraction.ncol() != 2 ||
+      field.nrow() != n || field.ncol() != 2 || degree.size() != n ||
+      damping.size() != n)
+    stop("Incompatible ibUMAP update dimensions");
+
+  NumericMatrix out = no_init_matrix(n, 2);
+  const double *x = Y.begin(), *y = x + n;
+  const double *ax = attraction.begin(), *ay = ax + n;
+  const double *fx = field.begin(), *fy = fx + n;
+  double *next_x = out.begin(), *next_y = next_x + n;
+  for (int i = 0; i < n; ++i) {
+    const double weight = negative_sample_rate * degree[i] / (2.0 * n);
+    const double rx = fx[i] * (alpha * weight), ry = fy[i] * (alpha * weight);
+    // Match rowSums on the two squared components before taking the norm.
+    const long double squared = static_cast<long double>(rx * rx) + ry * ry;
+    const double scale = std::min(
+        (4 * alpha) / (std::sqrt(static_cast<double>(squared)) + 1e-12), 1.0);
+    next_x[i] = x[i] + (ax[i] * damping[i] + rx * scale);
+    next_y[i] = y[i] + (ay[i] * damping[i] + ry * scale);
+  }
+  SHALLOW_DUPLICATE_ATTRIB(out, Y);
+  return out;
+}
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
