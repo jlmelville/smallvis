@@ -20,8 +20,10 @@
   `fft_backend = "zufft-bilinear"` in the method list for bilinear
   interpolation on half the adaptive grid. Set `kernel = "cauchy-odds"`
   in the same list for Cauchy-odds attraction and repulsion. Its default
-  `negative_sample_rate` is 20. The standard ibUMAP kernel defaults to
-  5.
+  `negative_sample_rate` is 20. The standard ibUMAP kernel defaults
+  to 5. Both ibUMAP optimizers accept `scale_grad`. For example,
+  `opt = list("nag", eta = 1, mu = 0.9, scale_grad = 0.01)` scales the
+  direction to RMS 0.01 before the scheduled learning rate and momentum.
 
 - Ordinary UMAP accepts `negative_sample_rate` in the method list for
   degree-weighted repulsion with Python-style kernels. Exact,

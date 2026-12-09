@@ -710,10 +710,12 @@ Some parameters are available for all (nor nearly all) methods.
     correspond to spread 1 and minimum distance 0.1.
 
   ibUMAP uses a linearly decaying learning rate. Select `opt = "steepd"`
-  (default) or supply e.g. `opt = list("nag", eta = 0.1, mu = 0.9)`. Its
-  output preserves the coordinate frame of the final update. Both ibUMAP
-  and ordinary UMAP with a negative sample rate omit scalar costs. Their
-  epoch callbacks receive NA for cost.
+  (default) or supply e.g. `opt = list("nag", eta = 0.1, mu = 0.9)`.
+  With either optimizer, `scale_grad` sets the RMS of the combined,
+  clipped direction before applying the learning rate and any momentum.
+  Its output preserves the coordinate frame of the final update. Both
+  ibUMAP and ordinary UMAP with a negative sample rate omit scalar
+  costs. Their epoch callbacks receive NA for cost.
 
 - `"tUMAP"`
 
