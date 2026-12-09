@@ -22,7 +22,9 @@
 
 - Ordinary UMAP accepts `negative_sample_rate` in the method list for
   degree-weighted repulsion with Python-style kernels. Exact,
-  Barnes-Hut, and FFT evaluation support it.
+  Barnes-Hut, FFT, and mutual-tree evaluation support it. Set
+  `repulsion = "mutual"` for cell–cell evaluation with either UMAP
+  force.
 
 - Built-in optimizers with a learning rate accept a function of the
   update number for `eta`. Nesterov (`"nag"`) also accepts a function

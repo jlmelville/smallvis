@@ -358,7 +358,7 @@ search by default. Use <code>nn = "exact"</code> for exact neighbor lookup.</p><
 
 <dt id="arg-theta">theta<a class="anchor" aria-label="anchor" href="#arg-theta"></a></dt>
 <dd><p>Tree opening threshold. The default is <code>0.5</code> for
-Barnes-Hut and <code>0.35</code> for the mutual tree. Smaller values open more
+Barnes-Hut and mutual-tree UMAP, and <code>0.35</code> for other mutual trees. Smaller values open more
 cells. Zero evaluates the repulsive sum exactly for the chosen input
 affinities. Set this directly or in the <code>method</code> list.</p></dd>
 
@@ -647,7 +647,7 @@ to use. Subsequent elements must be named values specifying the parameters.</p>
     twice the number of observations. Positive edges move both endpoints.
     Uses Python UMAP's radial attraction and its 0.001-stabilized repulsion
     before clipping. Updates are synchronous and have no per-draw clipping.
-    Applies to exact, Barnes-Hut and FFT repulsion. The default NULL uses
+    Applies to exact, Barnes-Hut, FFT and mutual-tree repulsion. The default NULL uses
     the fuzzy cross-entropy formulation with its usual gr_eps.</p></li>
 </ul></li>
 <li><p><code>"ibumap"</code></p><ul><li><p><code>repulsion</code> <code>"fft"</code> (default) or <code>"exact"</code>.</p></li>
@@ -736,6 +736,11 @@ approximate force as the coordinates move. With multiple workers, cell pairs are
 among workers with private force and mass accumulators, then combined in a
 fixed order. Tree construction and field propagation are serial.
 <code>n_threads</code> also applies to neighbor calibration and sparse gradients.</p>
+<p>Two-dimensional UMAP also supports <code>repulsion = "mutual"</code>, with or
+without <code>negative_sample_rate</code>. The default is <code>theta = 0.5</code>.
+A cell pair is summarized when the sum of its radii is smaller than
+<code>theta</code> times the distance between its centroids. Set <code>theta = 0</code>
+for direct pairwise sums.</p>
 <p>For mutual-tree t-SNE, set <code>rebuild_interval = 4</code> in the method list
 to rebuild on gradient updates 1, 5, 9, and so on. Between rebuilds, the
 tree keeps its cell membership and recomputes each cell's geometry from
