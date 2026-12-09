@@ -49,79 +49,58 @@ ibumap <- function(
   if (repulsion == "fft") {
     transform <- fft_settings(fft_backend, 1, workers)$transform
   }
-  step <- function(opt, cost_fn, Y, iter) {
-    if (iter == 1L) {
-      opt$state <- ibumap_graph(cost_fn$P, cost_fn$budget)
-      if (repulsion == "fft" && fft_backend == "zufft") {
-        opt$workspace <- ibumap_zufft_workspace_cpp(
+  make_displacement <- function(graph, budget) {
+    state <- ibumap_graph(graph, budget)
+    workspace <- if (repulsion == "fft" && fft_backend == "zufft") {
+      ibumap_zufft_workspace_cpp(a, b, repulsion_strength, workers, cauchy_odds)
+    }
+    function(Y, iter, alpha, add_to_Y = FALSE) {
+      attraction <- ibumap_attraction_cpp(
+        state$p,
+        state$tails,
+        Y,
+        state$period,
+        state$due,
+        iter - 1L,
+        alpha,
+        a,
+        b,
+        workers,
+        cauchy_odds
+      )
+      field <- if (repulsion == "fft") {
+        ibumap_fft(
+          Y,
           a,
           b,
           repulsion_strength,
-          workers,
+          transform,
+          workspace,
+          bilinear,
           cauchy_odds
         )
+      } else {
+        ibumap_direct(Y, a, b, repulsion_strength, cauchy_odds)
       }
-      if (opt$use_momentum) opt$zero <- matrix(0, nrow(Y), 2L)
-    }
-    state <- opt$state
-    alpha <- opt$eta * (1 - max(0, iter - 2L) / cost_fn$budget)
-    attraction <- ibumap_attraction_cpp(
-      state$p,
-      state$tails,
-      Y,
-      state$period,
-      state$due,
-      iter - 1L,
-      alpha,
-      a,
-      b,
-      workers,
-      cauchy_odds
-    )
-    field <- if (repulsion == "fft") {
-      ibumap_fft(
+      degree <- if (schedule == "constant") state$degree else attraction$active
+      ibumap_update_cpp(
         Y,
-        a,
-        b,
-        repulsion_strength,
-        transform,
-        opt$workspace,
-        bilinear,
-        cauchy_odds
+        attraction$displacement,
+        field,
+        degree,
+        state$damping,
+        alpha,
+        negative_sample_rate,
+        add_to_Y
       )
-    } else {
-      ibumap_direct(Y, a, b, repulsion_strength, cauchy_odds)
     }
-    degree <- if (schedule == "constant") state$degree else attraction$active
-    update <- ibumap_update_cpp(
-      if (opt$use_momentum) opt$zero else Y,
-      attraction$displacement,
-      field,
-      degree,
-      state$damping,
-      alpha,
-      negative_sample_rate
-    )
-    if (opt$use_momentum) {
-      # The scheduled displacement already includes the learning rate.
-      eta <- opt$eta
-      opt$eta <- 1
-      opt <- opt$upd(opt, cost_fn, Y, iter, -update)
-      opt$eta <- eta
-      update <- Y + opt$uY
-    }
-    list(opt = opt, cost_fn = cost_fn, Y = update)
   }
   list(
     ndim = 2,
     gradient_only = TRUE,
-    step = step,
+    make_displacement = make_displacement,
     export = cost_export,
-    init = function(cost, X, max_iter, verbose, ret_extra) {
-      cost <- init(cost, X, max_iter, verbose, ret_extra)
-      cost$budget <- max_iter
-      cost
-    }
+    init = init
   )
 }
 

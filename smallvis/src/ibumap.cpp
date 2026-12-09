@@ -60,12 +60,11 @@ List ibumap_attraction_cpp(const IntegerVector &p, const IntegerVector &tails,
 #pragma GCC optimize("fp-contract=off")
 #endif
 // [[Rcpp::export(rng = false)]]
-NumericMatrix ibumap_update_cpp(const NumericMatrix &Y,
-                                const NumericMatrix &attraction,
-                                const NumericMatrix &field,
-                                const NumericVector &degree,
-                                const NumericVector &damping, double alpha,
-                                double negative_sample_rate) {
+NumericMatrix
+ibumap_update_cpp(const NumericMatrix &Y, const NumericMatrix &attraction,
+                  const NumericMatrix &field, const NumericVector &degree,
+                  const NumericVector &damping, double alpha,
+                  double negative_sample_rate, bool add_to_Y = true) {
 #ifdef __clang__
 #pragma clang fp contract(off)
 #endif
@@ -87,8 +86,10 @@ NumericMatrix ibumap_update_cpp(const NumericMatrix &Y,
     const long double squared = static_cast<long double>(rx * rx) + ry * ry;
     const double scale = std::min(
         (4 * alpha) / (std::sqrt(static_cast<double>(squared)) + 1e-12), 1.0);
-    next_x[i] = x[i] + (ax[i] * damping[i] + rx * scale);
-    next_y[i] = y[i] + (ay[i] * damping[i] + ry * scale);
+    const double dx = ax[i] * damping[i] + rx * scale;
+    const double dy = ay[i] * damping[i] + ry * scale;
+    next_x[i] = add_to_Y ? x[i] + dx : dx;
+    next_y[i] = add_to_Y ? y[i] + dy : dy;
   }
   SHALLOW_DUPLICATE_ATTRIB(out, Y);
   return out;

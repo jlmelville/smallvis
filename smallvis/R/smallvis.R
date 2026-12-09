@@ -169,6 +169,8 @@
 #'    }
 #'    ibUMAP uses a linearly decaying learning rate. Select \code{opt = "steepd"}
 #'    (default) or supply e.g. \code{opt = list("nag", eta = 0.1, mu = 0.9)}.
+#'    With either optimizer, \code{scale_grad} sets the RMS of the combined,
+#'    clipped direction before applying the learning rate and any momentum.
 #'    Its output preserves the coordinate frame of the final update.
 #'    Both ibUMAP and ordinary UMAP with a negative sample rate omit scalar
 #'    costs. Their epoch callbacks receive NA for cost.
@@ -1335,12 +1337,9 @@ smallvis_run <- function(
         !is.numeric(opt$eta) ||
         length(opt$eta) != 1L ||
         !is.finite(opt$eta) ||
-        opt$eta <= 0 ||
-        !is.null(opt$scale_grad)
+        opt$eta <= 0
     ) {
-      stop(
-        "ibUMAP uses steepd or nag with a positive initial eta and raw displacements"
-      )
+      stop("ibUMAP uses steepd or nag with a positive initial eta")
     }
     if (
       !is.numeric(max_iter) ||
@@ -1460,10 +1459,6 @@ smallvis_run <- function(
       (exaggeration_factor != 1 || late_exaggeration_factor != 1)
   ) {
     stop("Exaggeration is unavailable for this UMAP update")
-  }
-  if (is_ibumap) {
-    opt$smallvis_step <- cost_fn$step
-    opt$use_momentum <- opt_list[[1L]] == "nag"
   }
   phase_rate <- identical(opt$eta, "openTSNE")
   if (phase_rate) {
@@ -1650,6 +1645,13 @@ smallvis_run <- function(
         termination_reason = "initialization_only"
       )
     )
+  }
+
+  if (is_ibumap) {
+    opt$initial_eta <- opt$eta
+    opt$budget <- max_iter
+    opt$displacement <- cost_fn$make_displacement(cost_fn$P, max_iter)
+    opt$smallvis_step <- opt_step_ibumap
   }
 
   opt_stages <- c()
@@ -2057,7 +2059,7 @@ prepare_smallvis_input <- function(
     if (identical(cost_fn$repulsion, "mutual")) {
       stop("Mutual tree requires k = 2")
     }
-    if (is.function(cost_fn$step)) {
+    if (is_ibumap_method(method)) {
       stop("ibUMAP requires k = 2")
     }
     stop("Barnes-Hut requires k = 2")

@@ -141,8 +141,8 @@ ibumap_attraction_cpp <- function(p, tails, Y, period, due, epoch, alpha, a, b, 
     .Call(`_smallvis_ibumap_attraction_cpp`, p, tails, Y, period, due, epoch, alpha, a, b, workers, cauchy_odds)
 }
 
-ibumap_update_cpp <- function(Y, attraction, field, degree, damping, alpha, negative_sample_rate) {
-    .Call(`_smallvis_ibumap_update_cpp`, Y, attraction, field, degree, damping, alpha, negative_sample_rate)
+ibumap_update_cpp <- function(Y, attraction, field, degree, damping, alpha, negative_sample_rate, add_to_Y = TRUE) {
+    .Call(`_smallvis_ibumap_update_cpp`, Y, attraction, field, degree, damping, alpha, negative_sample_rate, add_to_Y)
 }
 
 mutual_workspace_cpp <- function(rebuild_interval, umap = FALSE, refit_after = 0L) {

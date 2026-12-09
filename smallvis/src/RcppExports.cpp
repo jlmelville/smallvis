@@ -594,8 +594,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ibumap_update_cpp
-NumericMatrix ibumap_update_cpp(const NumericMatrix& Y, const NumericMatrix& attraction, const NumericMatrix& field, const NumericVector& degree, const NumericVector& damping, double alpha, double negative_sample_rate);
-RcppExport SEXP _smallvis_ibumap_update_cpp(SEXP YSEXP, SEXP attractionSEXP, SEXP fieldSEXP, SEXP degreeSEXP, SEXP dampingSEXP, SEXP alphaSEXP, SEXP negative_sample_rateSEXP) {
+NumericMatrix ibumap_update_cpp(const NumericMatrix& Y, const NumericMatrix& attraction, const NumericMatrix& field, const NumericVector& degree, const NumericVector& damping, double alpha, double negative_sample_rate, bool add_to_Y);
+RcppExport SEXP _smallvis_ibumap_update_cpp(SEXP YSEXP, SEXP attractionSEXP, SEXP fieldSEXP, SEXP degreeSEXP, SEXP dampingSEXP, SEXP alphaSEXP, SEXP negative_sample_rateSEXP, SEXP add_to_YSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const NumericMatrix& >::type Y(YSEXP);
@@ -605,7 +605,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type damping(dampingSEXP);
     Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
     Rcpp::traits::input_parameter< double >::type negative_sample_rate(negative_sample_rateSEXP);
-    rcpp_result_gen = Rcpp::wrap(ibumap_update_cpp(Y, attraction, field, degree, damping, alpha, negative_sample_rate));
+    Rcpp::traits::input_parameter< bool >::type add_to_Y(add_to_YSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibumap_update_cpp(Y, attraction, field, degree, damping, alpha, negative_sample_rate, add_to_Y));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -724,7 +725,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_ibumap_zufft_workspace_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_workspace_cpp, 5},
     {"_smallvis_ibumap_zufft_field_cpp", (DL_FUNC) &_smallvis_ibumap_zufft_field_cpp, 6},
     {"_smallvis_ibumap_attraction_cpp", (DL_FUNC) &_smallvis_ibumap_attraction_cpp, 11},
-    {"_smallvis_ibumap_update_cpp", (DL_FUNC) &_smallvis_ibumap_update_cpp, 7},
+    {"_smallvis_ibumap_update_cpp", (DL_FUNC) &_smallvis_ibumap_update_cpp, 8},
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 3},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
     {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 9},

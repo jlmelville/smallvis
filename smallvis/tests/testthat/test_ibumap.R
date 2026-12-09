@@ -220,6 +220,48 @@ test_that("Cauchy odds uses matched forces and a configurable negative rate", {
   )
 })
 
+test_that("ibUMAP applies RMS scaling before the scheduled rate and momentum", {
+  graph <- Matrix::sparseMatrix(i = 1, j = 2, x = 1, symmetric = TRUE)
+  Y <- rbind(c(0, 0), c(4, 0))
+  inward <- rbind(c(1, 0), c(-1, 0))
+  for (mu in c(0, 0.4)) {
+    opt <- if (mu == 0) list("steepd") else list("nag", mu = mu)
+    opt$eta <- 0.5
+    opt$scale_grad <- 0.1
+    observed <- list()
+    fit <- smallvis(
+      graph,
+      method = list(
+        "ibumap",
+        kernel = "cauchy-odds",
+        repulsion = "exact",
+        negative_sample_rate = 0
+      ),
+      inp_kernel = "precomputed",
+      Y_init = Y,
+      opt = opt,
+      max_iter = 5,
+      epoch = 1,
+      epoch_callback = function(y, iter, cost) {
+        if (iter > 0) observed[[iter]] <<- y
+      },
+      verbose = FALSE
+    )
+    # The first update has no active edge. Later the two x components
+    # point inward, so an RMS of 0.1 gives each magnitude sqrt(2) * 0.1.
+    expected <- Y
+    gap <- 0
+    for (i in 1:5) {
+      eta <- opt$eta * (1 - max(0, i - 2) / 5)
+      step <- if (i == 1) 0 else eta * opt$scale_grad * sqrt(2)
+      gap <- mu * (gap + step)
+      expected <- expected + (step + gap) * inward
+      expect_equal(observed[[i]], expected)
+    }
+    expect_equal(fit, expected)
+  }
+})
+
 test_that("ibUMAP prunes before degree weighting and clips attraction by axis", {
   g <- Matrix::sparseMatrix(
     i = c(1, 1, 2),

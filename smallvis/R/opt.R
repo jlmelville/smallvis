@@ -117,12 +117,7 @@ opt_step_internal <- function(opt, cost_fn, Y, iter) {
 
   cost_fn <- cost_grad(cost_fn, Y)
 
-  G <- cost_fn$G
-  if (!is.null(opt$scale_grad)) {
-    rms <- sqrt(mean(G * G))
-    if (rms > 0) G <- (opt$scale_grad / rms) * G
-  }
-  opt <- opt$upd(opt, cost_fn, Y, iter, G)
+  opt <- opt_apply_gradient(opt, cost_fn, Y, iter, cost_fn$G)
   cost_fn <- cost_clear(cost_fn)
   if (nnat(opt$transposed)) {
     Y <- Y + t(opt$uY)
@@ -136,6 +131,34 @@ opt_step_internal <- function(opt, cost_fn, Y, iter) {
     opt = opt,
     G = cost_fn$G
   )
+}
+
+opt_apply_gradient <- function(opt, cost_fn, Y, iter, G) {
+  if (!is.null(opt$scale_grad)) {
+    rms <- sqrt(mean(G * G))
+    if (rms > 0) G <- (opt$scale_grad / rms) * G
+  }
+  opt$upd(opt, cost_fn, Y, iter, G)
+}
+
+opt_step_ibumap <- function(opt, cost_fn, Y, iter) {
+  opt$eta <- opt$initial_eta * (1 - max(0, iter - 2L) / opt$budget)
+  if (!is.null(opt$scale_grad)) {
+    # Take the negative of the unit-rate displacement before scaling.
+    G <- -opt$displacement(Y, iter, 1)
+    opt <- opt_apply_gradient(opt, cost_fn, Y, iter, G)
+    return(list(Y = Y + opt$uY, cost_fn = cost_fn, opt = opt, G = G))
+  }
+
+  # Applying eta inside the native sum preserves the unscaled trajectory.
+  if (is.null(opt$apply_step)) {
+    Y <- opt$displacement(Y, iter, opt$eta, add_to_Y = TRUE)
+  } else {
+    step <- opt$displacement(Y, iter, opt$eta)
+    opt <- opt$apply_step(opt, iter, step)
+    Y <- Y + opt$uY
+  }
+  list(Y = Y, cost_fn = cost_fn, opt = opt)
 }
 
 # Mize Bridge -------------------------------------------------------------
@@ -657,6 +680,9 @@ nag <- function(
     mu = mu,
     gap = 0,
     upd = function(opt, cost_fn, Y, iter, G) {
+      opt$apply_step(opt, iter, -opt$eta * G)
+    },
+    apply_step = function(opt, iter, step) {
       mu_t <- if (is.function(mu)) {
         value <- mu(iter)
         if (!is.numeric(value) || length(value) != 1L || !is.finite(value)) {
@@ -672,7 +698,6 @@ nag <- function(
         mu_t <- 0
       }
 
-      step <- -opt$eta * G
       # Offset from the position after the gradient step to the evaluation
       # point for the next gradient.
       opt$gap <- mu_t * (opt$gap + step)

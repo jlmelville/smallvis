@@ -576,6 +576,8 @@ Some parameters are available for all (nor nearly all) methods.
    }
    ibUMAP uses a linearly decaying learning rate. Select \code{opt = "steepd"}
    (default) or supply e.g. \code{opt = list("nag", eta = 0.1, mu = 0.9)}.
+   With either optimizer, \code{scale_grad} sets the RMS of the combined,
+   clipped direction before applying the learning rate and any momentum.
    Its output preserves the coordinate frame of the final update.
    Both ibUMAP and ordinary UMAP with a negative sample rate omit scalar
    costs. Their epoch callbacks receive NA for cost.
