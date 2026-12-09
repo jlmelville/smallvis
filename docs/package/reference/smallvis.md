@@ -538,10 +538,10 @@ to the `method` parameter are:
   parameter.
 
 - `"ibumap"` synchronous ibUMAP in two dimensions. It uses scheduled
-  positive edges and a capped, degree-weighted repulsive field (Chen et
-  al., <https://arxiv.org/abs/2610.01445v1>). Defaults are 15 neighbors,
-  a normalized Laplacian start scaled to unit standard deviation, and
-  200 updates starting at learning rate 1.
+  positive edges and, by default, a capped, degree-weighted repulsive
+  field (Chen et al., <https://arxiv.org/abs/2610.01445v1>). Defaults
+  are 15 neighbors, a normalized Laplacian start scaled to unit standard
+  deviation, and 200 updates starting at learning rate 1.
 
 - `"tumap"` Like UMAP, except the output weight function is the
   t-distribution with one degree of freedom, like t-SNE and LargeVis.
@@ -686,6 +686,11 @@ Some parameters are available for all (nor nearly all) methods.
 
 - `"ibumap"`
 
+  - `kernel` The output kernel. `"umap"` (default) uses the ibUMAP
+    forces. `"cauchy-odds"` uses Cauchy odds `1/(1+s)` for squared
+    distance `s`, giving affinity `1/(2+s)`. Both the attractive and
+    repulsive forces use this affinity.
+
   - `repulsion` `"fft"` (default) or `"exact"`.
 
   - `fft_backend` `"stats"` (default), `"fftwtools"`, or `"zufft"` for
@@ -695,12 +700,14 @@ Some parameters are available for all (nor nearly all) methods.
   - `repulsion_schedule` `"constant"` weights each head by its pruned
     graph degree. `"event"` uses the current positive event count.
 
-  - `negative_sample_rate`, `repulsion_strength` The effective number of
-    negatives (default 5) and the repulsive kernel multiplier before
-    capping (default 1).
+  - `negative_sample_rate` Effective number of negatives. Defaults to 5
+    for `"umap"` and 20 for `"cauchy-odds"`.
 
-  - `a`, `b` Positive curve parameters. Defaults correspond to spread 1
-    and minimum distance 0.1.
+  - `repulsion_strength` Repulsive kernel multiplier (default 1). The
+    `"umap"` kernel caps the resulting coefficient at 4.
+
+  - `a`, `b` Positive curve parameters for `kernel = "umap"`. Defaults
+    correspond to spread 1 and minimum distance 0.1.
 
   ibUMAP uses a linearly decaying learning rate. Select `opt = "steepd"`
   (default) or supply e.g. `opt = list("nag", eta = 0.1, mu = 0.9)`. Its

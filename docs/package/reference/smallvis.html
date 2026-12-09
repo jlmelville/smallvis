@@ -533,7 +533,7 @@ to the <code>method</code> parameter are:</p><ul><li><p><code>"tsne"</code> t-Di
   rather than perplexity (the procedure is similar, however). The value
   of k is controlled by the <code>perplexity</code> parameter.</p></li>
 <li><p><code>"ibumap"</code> synchronous ibUMAP in two dimensions. It uses
-  scheduled positive edges and a capped, degree-weighted repulsive field
+  scheduled positive edges and, by default, a capped, degree-weighted repulsive field
   (Chen et al., <a href="https://arxiv.org/abs/2610.01445v1" class="external-link">https://arxiv.org/abs/2610.01445v1</a>).
   Defaults are 15 neighbors, a normalized Laplacian start scaled to unit
   standard deviation, and 200 updates starting at learning rate 1.</p></li>
@@ -650,17 +650,22 @@ to use. Subsequent elements must be named values specifying the parameters.</p>
     Applies to exact, Barnes-Hut, FFT and mutual-tree repulsion. The default NULL uses
     the fuzzy cross-entropy formulation with its usual gr_eps.</p></li>
 </ul></li>
-<li><p><code>"ibumap"</code></p><ul><li><p><code>repulsion</code> <code>"fft"</code> (default) or <code>"exact"</code>.</p></li>
+<li><p><code>"ibumap"</code></p><ul><li><p><code>kernel</code> The output kernel. <code>"umap"</code> (default) uses
+   the ibUMAP forces. <code>"cauchy-odds"</code> uses Cauchy odds <code>1/(1+s)</code>
+   for squared distance <code>s</code>, giving affinity <code>1/(2+s)</code>.
+   Both the attractive and repulsive forces use this affinity.</p></li>
+<li><p><code>repulsion</code> <code>"fft"</code> (default) or <code>"exact"</code>.</p></li>
 <li><p><code>fft_backend</code> <code>"stats"</code> (default), <code>"fftwtools"</code>,
    or <code>"zufft"</code> for single-bin interpolation. <code>"zufft-bilinear"</code>
    interpolates on half the adaptive box count per axis.</p></li>
 <li><p><code>repulsion_schedule</code> <code>"constant"</code> weights each head by
    its pruned graph degree. <code>"event"</code> uses the current positive event count.</p></li>
-<li><p><code>negative_sample_rate</code>, <code>repulsion_strength</code> The
-   effective number of negatives (default 5) and the repulsive kernel
-   multiplier before capping (default 1).</p></li>
-<li><p><code>a</code>, <code>b</code> Positive curve parameters. Defaults correspond
-   to spread 1 and minimum distance 0.1.</p></li>
+<li><p><code>negative_sample_rate</code> Effective number of negatives. Defaults
+   to 5 for <code>"umap"</code> and 20 for <code>"cauchy-odds"</code>.</p></li>
+<li><p><code>repulsion_strength</code> Repulsive kernel multiplier (default 1).
+   The <code>"umap"</code> kernel caps the resulting coefficient at 4.</p></li>
+<li><p><code>a</code>, <code>b</code> Positive curve parameters for <code>kernel = "umap"</code>.
+   Defaults correspond to spread 1 and minimum distance 0.1.</p></li>
 </ul><p>ibUMAP uses a linearly decaying learning rate. Select <code>opt = "steepd"</code>
    (default) or supply e.g. <code>opt = list("nag", eta = 0.1, mu = 0.9)</code>.
    Its output preserves the coordinate frame of the final update.
