@@ -54,3 +54,42 @@ test_that("expected UMAP updates use the anchor degree and Python kernels", {
   }
   expect_error(umap(15, negative_sample_rate = -1), "negative_sample_rate")
 })
+
+test_that("cost-free progress reports the gradient norm when available", {
+  graph <- Matrix::sparseMatrix(i = 1:4, j = 2:5, x = 1, symmetric = TRUE)
+  run <- function(method, opt, verbose = TRUE, g2tol = NULL) {
+    smallvis(
+      graph,
+      method = method,
+      inp_kernel = "precomputed",
+      Y_init = cbind(1:5, sin(1:5)),
+      opt = opt,
+      epoch = 2,
+      max_iter = 3,
+      epoch_callback = FALSE,
+      ret_extra = "termination_reason",
+      g2tol = g2tol,
+      verbose = verbose
+    )
+  }
+  method <- list("umap", repulsion = "fft", negative_sample_rate = 5)
+  opt <- list("adam", eta = 0.1, scale_grad = 0.01)
+  log <- capture.output(fit <- run(method, opt), type = "message")
+  reports <- sub("^.*Iteration #", "", grep("Iteration #", log, value = TRUE))
+  expect_length(reports, 2)
+  expect_match(reports[1], "2 ||G||2 = ", fixed = TRUE)
+  expect_identical(reports[2], paste0("3 ||G||2 = ", formatC(fit$G2norm)))
+
+  expect_silent(quiet <- run(method, opt, verbose = FALSE, g2tol = Inf))
+  expect_equal(quiet$iter, 2)
+  expect_identical(quiet$termination_reason, "g2tol")
+
+  log <- capture.output(
+    fit <- run("ibumap", "steepd", g2tol = Inf),
+    type = "message"
+  )
+  expect_null(fit$G2norm)
+  expect_identical(fit$termination_reason, "max_iter")
+  reports <- sub("^.*Iteration #", "", grep("Iteration #", log, value = TRUE))
+  expect_identical(reports, c("2", "3"))
+})

@@ -115,8 +115,10 @@ shared controls present in its formals.}
 coordinates will be plotted. Set to \code{FALSE} or \code{NULL} to turn
 this off.}
 
-\item{epoch}{After every \code{epoch} number of steps, calculates and
-displays the cost value and calls \code{epoch_callback}, if supplied.}
+\item{epoch}{Number of updates between progress reports and calls to
+\code{epoch_callback}. With \code{verbose = TRUE}, reports include the
+cost when the method supplies one and the 2-norm of the last update's
+raw gradient when the optimizer supplies it.}
 
 \item{min_cost}{If the cost falls below this value, the optimization will
 stop early.}
@@ -369,8 +371,9 @@ If \code{ret_extra} is \code{FALSE}, the embedded output coordinates
 \item{\code{whiten_dims}} If PCA whitening was carried out to reduce the
   dimensionality of the input, the number of components retained, as
   specified by the \code{initial_dims} parameter.
-\item{\code{G2norm}} The 2-norm of the gradient on the final iteration.
-  A rough measure of convergence.
+\item{\code{G2norm}} The 2-norm of the raw gradient on the final
+  iteration, before any \code{scale_grad} adjustment. Omitted when
+  the optimizer supplies no gradient.
 }
 Additionally, if you set \code{ret_extra} to a vector of names, these will
 be returned in addition to the values given above. The available optional

@@ -228,8 +228,10 @@
 #'   "Visualization callback" section. By default the current set of
 #'   coordinates will be plotted. Set to \code{FALSE} or \code{NULL} to turn
 #'   this off.
-#' @param epoch After every \code{epoch} number of steps, calculates and
-#'   displays the cost value and calls \code{epoch_callback}, if supplied.
+#' @param epoch Number of updates between progress reports and calls to
+#'   \code{epoch_callback}. With \code{verbose = TRUE}, reports include the
+#'   cost when the method supplies one and the 2-norm of the last update's
+#'   raw gradient when the optimizer supplies it.
 #' @param momentum Initial momentum for the default delta-bar-delta optimizer.
 #' @param final_momentum Momentum after the switch. Starting late
 #'   exaggeration leaves the current momentum unchanged.
@@ -430,8 +432,9 @@
 #' \item{\code{whiten_dims}} If PCA whitening was carried out to reduce the
 #'   dimensionality of the input, the number of components retained, as
 #'   specified by the \code{initial_dims} parameter.
-#' \item{\code{G2norm}} The 2-norm of the gradient on the final iteration.
-#'   A rough measure of convergence.
+#' \item{\code{G2norm}} The 2-norm of the raw gradient on the final
+#'   iteration, before any \code{scale_grad} adjustment. Omitted when
+#'   the optimizer supplies no gradient.
 #' }
 #' Additionally, if you set \code{ret_extra} to a vector of names, these will
 #' be returned in addition to the values given above. The available optional
@@ -1311,14 +1314,24 @@ smallvis_run <- function(
     check_finite_fit(Y, "coordinates", method, iter, opt_res$opt$eta)
 
     if ((epoch > 0 && iter %% epoch == 0) || iter == max_iter) {
+      gradient_norm <- if (
+        (verbose || !is.null(g2tol)) && !is.null(opt_res$G)
+      ) {
+        norm2(opt_res$G)
+      }
+      gradient_message <- if (verbose && !is.null(gradient_norm)) {
+        paste0(" ||G||2 = ", formatC(gradient_norm))
+      }
+      gradient_converged <- !is.null(g2tol) &&
+        !is.null(gradient_norm) &&
+        gradient_norm < g2tol
+
       if (!has_objective) {
-        tsmessage(verbose, "Iteration #", iter)
+        tsmessage(verbose, "Iteration #", iter, gradient_message)
         if (!is.null(epoch_callback)) {
           do_callback(epoch_callback, Y, iter, NA_real_, cost_fn, opt)
         }
-        if (
-          !is.null(g2tol) && !is.null(opt_res$G) && norm2(opt_res$G) < g2tol
-        ) {
+        if (gradient_converged) {
           termination_reason <- "g2tol"
           break
         }
@@ -1342,8 +1355,7 @@ smallvis_run <- function(
           iter,
           " error: ",
           formatC(cost),
-          " ||G||2 = ",
-          formatC(norm2(opt_res$G)),
+          gradient_message,
           appendLF = FALSE
         )
         if (!is.null(tolval)) {
@@ -1442,11 +1454,9 @@ smallvis_run <- function(
       # Alternative tolerance grad 2norm doesn't need cost to decrease to stop
       # (Use this for certain settings with e.g. LargeVis where numerical issues
       # can cause the cost function to increase almost negligibly)
-      g2tolval <- (norm2(opt_res$G))
       if (
         !nnat(opt$is_terminated) &&
-          !is.null(g2tol) &&
-          g2tolval < g2tol &&
+          gradient_converged &&
           (iter > stop_lying_iter + tol_wait ||
             opt_stages[opt_stage_idx] != "opt")
       ) {
