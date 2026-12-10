@@ -1,3 +1,4 @@
+#include "fft-bernoulli.h"
 #include "threads.h"
 #include "vendor/zufft.hpp"
 #include <Rcpp.h>
@@ -24,8 +25,9 @@ struct DirectGrid {
     return std::min(static_cast<int>(position), boxes - 1);
   }
 
+  template <typename PaddedLength>
   Status prepare(const NumericMatrix &points, double interval,
-                 const NumericVector &fast_boxes, const zufft_api &api,
+                 const NumericVector &fast_boxes, PaddedLength padded_length,
                  double cell_limit, int workers) {
     const int n = points.nrow();
     if (points.ncol() != 2 || n < 1 ||
@@ -69,7 +71,7 @@ struct DirectGrid {
     if (4.0 * nodes[0] * nodes[1] > cell_limit)
       return Status::too_large;
     for (int axis = 0; axis < 2; ++axis) {
-      side[axis] = static_cast<int>(api.good_size(2 * nodes[axis], 1));
+      side[axis] = padded_length(2 * nodes[axis]);
     }
     if (side[0] <= 0 || side[1] <= 0 ||
         static_cast<double>(side[0]) * side[1] > cell_limit)
@@ -218,6 +220,77 @@ struct Workspace {
   }
 };
 
+// A padded real grid and its packed spectrum share the same transform layout
+// for all three charges. Transforms are unnormalized and pack the x axis.
+struct GridFFT {
+  Workspace &ws;
+  const zufft_api &api;
+  const int workers;
+  const size_t shape[2], half[2];
+  const size_t spectrum_size;
+  const zufft_layout real_layout{2, shape, nullptr},
+      packed_layout{2, half, nullptr};
+  const int axes[2]{1, 0};
+
+  GridFFT(Workspace &workspace, const zufft_api &api, int workers)
+      : ws(workspace), api(api), workers(workers),
+        shape{static_cast<size_t>(ws.grid.side[0]),
+              static_cast<size_t>(ws.grid.side[1])},
+        half{shape[0] / 2 + 1, shape[1]}, spectrum_size(2 * half[0] * half[1]) {
+    Workspace::ensure(ws.real, shape[0] * shape[1]);
+    Workspace::ensure(ws.source, spectrum_size);
+  }
+
+  void check(int status) const {
+    if (status != ZUFFT_OK)
+      stop("zufft: %s", api.message());
+  }
+
+  void forward(double *out) const {
+    check(api.r2c(&real_layout, ws.real.data(), &packed_layout, out, 2, axes, 1,
+                  1, workers));
+  }
+
+  NumericMatrix force(const Spectrum &kernel, bool reuse_mass,
+                      int point_workers,
+                      long double *sum_mass = nullptr) const {
+    const auto &grid = ws.grid;
+    const int nx = grid.side[0], ny = grid.side[1];
+    const int n = static_cast<int>(grid.starts.size());
+    Workspace::ensure(ws.potential, n);
+    NumericMatrix result = no_init_matrix(n, 2);
+    for (int field = 0; field < 3; ++field) {
+      if (field != 0 || !reuse_mass) {
+        spread(ws.real.data(), nx, ny, grid, field);
+        forward(ws.source.data());
+      }
+      double *product = ws.source.data();
+      if (kernel.upper)
+        multiply_spectrum(product, spectrum_size, kernel);
+      else
+        multiply_spectrum(product, spectrum_size, kernel.lower);
+      // Invert y in place, then unpack x into the real grid.
+      check(api.c2c(&packed_layout, product, &packed_layout, product, 1, axes,
+                    0, 1, workers));
+      check(api.c2r(&packed_layout, product, &real_layout, ws.real.data(), 1,
+                    axes + 1, 0, 1, workers));
+      gather(ws.real.data(), ws.potential.data(), nx, ny, grid, point_workers);
+      if (field == 0) {
+        if (sum_mass)
+          for (int i = 0; i < n; ++i)
+            *sum_mass += ws.potential[i];
+        for (int axis = 0; axis < 2; ++axis)
+          for (int i = 0; i < n; ++i)
+            result(i, axis) = grid.xy[axis][i] * ws.potential[i];
+      } else {
+        for (int i = 0; i < n; ++i)
+          result(i, field - 1) -= ws.potential[i];
+      }
+    }
+    return result;
+  }
+};
+
 double normalization(long double mass, int n) {
   const double Z = static_cast<double>(mass) - n;
   if (!(Z > 0) || !std::isfinite(Z))
@@ -258,8 +331,10 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   const int point_workers = n >= 49152 ? workers : 1;
   constexpr double max_cells = 4000000;
   const double limit = hybrid ? std::min(max_cells, 14.0 * n) : max_cells;
-  const auto status =
-      grid.prepare(points, interval, fast_boxes, *api, limit, point_workers);
+  const auto status = grid.prepare(
+      points, interval, fast_boxes,
+      [&](int n) { return static_cast<int>(api->good_size(n, 1)); }, limit,
+      point_workers);
   if (status == DirectGrid::Status::too_large) {
     if (!hybrid)
       stop("FFT padded grid exceeds four million cells. Increase grid_interval "
@@ -281,23 +356,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   }
 
   const int nx = grid.side[0], ny = grid.side[1];
-  const size_t shape[] = {static_cast<size_t>(nx), static_cast<size_t>(ny)};
-  const size_t half[] = {shape[0] / 2 + 1, shape[1]};
-  const size_t spectrum_size = 2 * half[0] * half[1];
-  const zufft_layout real_layout = {2, shape, nullptr},
-                     packed_layout = {2, half, nullptr};
-  // Pack the contiguous x axis. All transforms are unnormalized.
-  const int axes[] = {1, 0};
-  Workspace::ensure(ws->real, shape[0] * shape[1]);
-  Workspace::ensure(ws->source, spectrum_size);
-  auto check = [&](int status) {
-    if (status != ZUFFT_OK)
-      stop("zufft: %s", api->message());
-  };
-  auto forward = [&](double *out) {
-    check(api->r2c(&real_layout, ws->real.data(), &packed_layout, out, 2, axes,
-                   1, 1, workers));
-  };
+  const GridFFT fft(*ws, *api, workers);
 
   if (ws->cache_kernels && grid.side != ws->kernel_side) {
     ws->kernel_side = grid.side;
@@ -312,9 +371,9 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
     if (ws->cache_kernels && entry.width == width) {
       ++ws->hits[squared];
     } else {
-      Workspace::ensure(entry.data, spectrum_size);
+      Workspace::ensure(entry.data, fft.spectrum_size);
       fill_kernel(ws->real.data(), nx, ny, width, squared);
-      forward(entry.data.data());
+      fft.forward(entry.data.data());
       entry.width = width;
     }
     return entry.data.data();
@@ -339,7 +398,7 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   if (!ws->three_field) {
     const Spectrum mass_kernel = spectrum(false);
     spread(ws->real.data(), nx, ny, grid, 0);
-    forward(ws->source.data());
+    fft.forward(ws->source.data());
     const double *source = ws->source.data();
     const double mass = mass_kernel.upper
                             ? parseval_mass(mass_kernel, source, nx, ny)
@@ -350,39 +409,10 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   }
 
   // The squared kernel acts on the unit, x and y charges for the force.
-  Workspace::ensure(ws->potential, n);
-  NumericMatrix force = no_init_matrix(n, 2);
   long double sum_a = 0;
-  const Spectrum kernel_data = spectrum(true);
-  for (int field = 0; field < 3; ++field) {
-    if (field != 0 || ws->three_field || !reuse) {
-      spread(ws->real.data(), nx, ny, grid, field);
-      forward(ws->source.data());
-    }
-    double *product = ws->source.data();
-    if (kernel_data.upper)
-      multiply_spectrum(product, spectrum_size, kernel_data);
-    else
-      multiply_spectrum(product, spectrum_size, kernel_data.lower);
-    // The product spectrum can be overwritten. Invert y in place, then
-    // unpack x into the real grid for gathering.
-    check(api->c2c(&packed_layout, product, &packed_layout, product, 1, axes, 0,
-                   1, workers));
-    check(api->c2r(&packed_layout, product, &real_layout, ws->real.data(), 1,
-                   axes + 1, 0, 1, workers));
-    gather(ws->real.data(), ws->potential.data(), nx, ny, grid, point_workers);
-    if (field == 0) {
-      if (ws->three_field)
-        for (int i = 0; i < n; ++i)
-          sum_a += ws->potential[i];
-      for (int axis = 0; axis < 2; ++axis)
-        for (int i = 0; i < n; ++i)
-          force(i, axis) = grid.xy[axis][i] * ws->potential[i];
-    } else {
-      for (int i = 0; i < n; ++i)
-        force(i, field - 1) -= ws->potential[i];
-    }
-  }
+  NumericMatrix force =
+      fft.force(spectrum(true), reuse && !ws->three_field, point_workers,
+                ws->three_field ? &sum_a : nullptr);
   if (ws->three_field) {
     // Pair symmetry gives Z = sum(A) + 2 * sum_i y_i . R_i - n, where
     // A is the squared-kernel unit field and R is the raw repulsive force.
@@ -396,4 +426,50 @@ SEXP zufft_tsne_sums_cpp(SEXP workspace, const NumericMatrix &points,
   if (!mass_only)
     result["force"] = force;
   return result;
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP zufft_umap_field_cpp(SEXP workspace, const NumericMatrix &points,
+                          double interval, const NumericVector &fast_boxes,
+                          double a, double b, double stabilization,
+                          double fine_width, int workers) {
+  XPtr<Workspace> ws(workspace);
+  const zufft_api *api = zufft_api_get();
+  if (!api)
+    stop("Incompatible zufft C interface (expected version 1)");
+  if (workers < 1 || fast_boxes.size() == 0)
+    stop("Invalid FFT settings");
+  // Match stats::nextn() in the Bernoulli mesh, including its padded cell
+  // limit.
+  auto padded_length = [](int length) {
+    for (;; ++length) {
+      int rest = length;
+      for (int factor : {2, 3, 5})
+        while (rest % factor == 0)
+          rest /= factor;
+      if (rest == 1)
+        return length;
+    }
+  };
+  auto &grid = ws->grid;
+  const int point_workers = points.nrow() >= 49152 ? workers : 1;
+  const auto status = grid.prepare(points, interval, fast_boxes, padded_length,
+                                   4000000, point_workers);
+  if (status == DirectGrid::Status::too_large)
+    stop("FFT padded grid exceeds four million cells. Increase grid_interval "
+         "or use Barnes-Hut.");
+  if (status == DirectGrid::Status::coincident)
+    return R_NilValue;
+
+  const GridFFT fft(*ws, *api, workers);
+  const double radius = grid.width <= fine_width ? 0 : 1.5 * grid.width;
+  smallvis::fill_umap_gradient_grid(ws->real.data(), grid.side[0], grid.side[1],
+                                    grid.width / 3, radius, a, b, stabilization,
+                                    workers);
+  auto &kernel = ws->endpoints[0][0].data;
+  Workspace::ensure(kernel, fft.spectrum_size);
+  fft.forward(kernel.data());
+  return List::create(_["force"] =
+                          fft.force({kernel.data()}, false, point_workers),
+                      _["radius"] = radius);
 }

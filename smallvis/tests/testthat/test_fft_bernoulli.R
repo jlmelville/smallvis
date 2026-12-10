@@ -94,3 +94,54 @@ test_that("FFT Bernoulli methods share the saved graph and preserve collisions",
     "undefined repulsion at zero distance"
   )
 })
+
+test_that("zufft UMAP reproduces the nine-node gradient with close pairs", {
+  skip_if_not_installed("zufft")
+  n <- 40L
+  Y <- cbind(seq_len(n) / 2, sin(seq_len(n)))
+  Y[2L, ] <- Y[1L, ]
+  Y[4L, ] <- Y[3L, ] + 1e-3
+  graph <- Matrix::sparseMatrix(
+    i = seq_len(n),
+    j = c(2:n, 1L),
+    x = seq_len(n) / n,
+    dims = c(n, n)
+  )
+  graph <- graph + Matrix::t(graph)
+  prepare <- function(backend, rate) {
+    smallvis_run(
+      graph,
+      method = list(
+        "umap",
+        repulsion = "fft",
+        fft_backend = backend,
+        grid_interval = 0.2,
+        negative_sample_rate = rate
+      ),
+      inp_kernel = "precomputed",
+      Y_init = Y,
+      n_threads = 2L,
+      prepare_only = TRUE,
+      verbose = FALSE
+    )$cost_fn
+  }
+  layouts <- list(Y, Y / 1000, Y * 0, Y[, 2:1], Y)
+  rates <- list(NULL, 5)
+  expected <- lapply(rates, function(rate) {
+    cost <- prepare("stats", rate)
+    lapply(layouts, function(y) cost_grad(cost, y)$G)
+  })
+  # The native gradient should never need the sparse interpolation matrix.
+  local_mocked_bindings(fft_sne_grid = function(...) stop("sparse grid used"))
+  for (i in seq_along(rates)) {
+    cost <- prepare("zufft", rates[[i]])
+    for (j in seq_along(layouts)) {
+      expect_equal(
+        cost_grad(cost, layouts[[j]])$G,
+        expected[[i]][[j]],
+        tolerance = 1e-10
+      )
+    }
+    expect_error(cost_grad(cost, Y * 1e6), "four million cells")
+  }
+})

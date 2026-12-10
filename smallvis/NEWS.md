@@ -1,5 +1,10 @@
 # smallvis 0.0.2.9001
 
+* Ordinary FFT UMAP with `fft_backend = "zufft"` now spreads and gathers its
+  nine interpolation weights per point in native code and reuses grid buffers
+  between updates. Both UMAP repulsion weightings use the full close-pair
+  correction.
+
 * Zufft t-SNE uses the requested workers for interpolation weights and field
   gathers on layouts with at least 49,152 points.
 

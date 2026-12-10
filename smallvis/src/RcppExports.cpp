@@ -465,6 +465,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// zufft_umap_field_cpp
+SEXP zufft_umap_field_cpp(SEXP workspace, const NumericMatrix& points, double interval, const NumericVector& fast_boxes, double a, double b, double stabilization, double fine_width, int workers);
+RcppExport SEXP _smallvis_zufft_umap_field_cpp(SEXP workspaceSEXP, SEXP pointsSEXP, SEXP intervalSEXP, SEXP fast_boxesSEXP, SEXP aSEXP, SEXP bSEXP, SEXP stabilizationSEXP, SEXP fine_widthSEXP, SEXP workersSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type points(pointsSEXP);
+    Rcpp::traits::input_parameter< double >::type interval(intervalSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type fast_boxes(fast_boxesSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type stabilization(stabilizationSEXP);
+    Rcpp::traits::input_parameter< double >::type fine_width(fine_widthSEXP);
+    Rcpp::traits::input_parameter< int >::type workers(workersSEXP);
+    rcpp_result_gen = Rcpp::wrap(zufft_umap_field_cpp(workspace, points, interval, fast_boxes, a, b, stabilization, fine_width, workers));
+    return rcpp_result_gen;
+END_RCPP
+}
 // fft_stencil_cpp
 List fft_stencil_cpp(const NumericVector& first, int stride, const NumericMatrix& wx, const NumericMatrix& wy);
 RcppExport SEXP _smallvis_fft_stencil_cpp(SEXP firstSEXP, SEXP strideSEXP, SEXP wxSEXP, SEXP wySEXP) {
@@ -716,6 +734,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_zufft_workspace_cpp", (DL_FUNC) &_smallvis_zufft_workspace_cpp, 2},
     {"_smallvis_zufft_kernel_cache_stats_cpp", (DL_FUNC) &_smallvis_zufft_kernel_cache_stats_cpp, 1},
     {"_smallvis_zufft_tsne_sums_cpp", (DL_FUNC) &_smallvis_zufft_tsne_sums_cpp, 8},
+    {"_smallvis_zufft_umap_field_cpp", (DL_FUNC) &_smallvis_zufft_umap_field_cpp, 9},
     {"_smallvis_fft_stencil_cpp", (DL_FUNC) &_smallvis_fft_stencil_cpp, 4},
     {"_smallvis_dist2_cpp", (DL_FUNC) &_smallvis_dist2_cpp, 2},
     {"_smallvis_dist_cpp", (DL_FUNC) &_smallvis_dist_cpp, 2},

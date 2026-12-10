@@ -1,4 +1,5 @@
 #include "bh.h"
+#include "fft-bernoulli.h"
 #include <Rcpp.h>
 #include <type_traits>
 
@@ -980,6 +981,25 @@ double bh_sne_score_cpp(const IntegerVector &indices,
   }
   return bh_score(indices, indptr, P_data, embedding, theta, eps, n_threads,
                   CauchyKernel{}, normalize, lambda);
+}
+
+// Both ordinary UMAP gradients use this radial coefficient. The sampled
+// variant changes its stabilization, attraction and per-head weighting.
+void smallvis::fill_umap_gradient_grid(double *out, int nx, int ny, double step,
+                                       double radius, double a, double b,
+                                       double stabilization, int workers) {
+  const UmapKernel<false> kernel(a, b, stabilization, 0);
+  const BernoulliGridKernel split(kernel, radius, true);
+  smallvis::parallel_for(ny, workers, [&](size_t first, size_t last, size_t) {
+    for (size_t y = first; y < last; ++y) {
+      const double dy =
+          std::min(static_cast<int>(y), ny - static_cast<int>(y)) * step;
+      for (int x = 0; x < nx; ++x) {
+        const double dx = std::min(x, nx - x) * step;
+        out[y * nx + x] = split.smooth(dx * dx + dy * dy);
+      }
+    }
+  });
 }
 
 // [[Rcpp::export(rng = false)]]

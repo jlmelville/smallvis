@@ -104,42 +104,69 @@ fft_bernoulli_cost <- function(
 ) {
   exact_score <- cost$pfn
   exact_gradient <- cost$gr
+  is_umap <- method %in% c("umap", "sampled_umap")
+  workspace <- if (is_umap && fft$backend == "zufft") zufft_workspace_cpp()
+  stabilization <- switch(
+    method,
+    largevis = gr_eps,
+    sampled_umap = 0.001,
+    gr_eps + eps
+  )
   evaluate <- function(cost, Y, gradient) {
-    grid <- fft_sne_grid(Y, fft$grid_interval)
+    a <- if (is_umap) cost$a else 1
+    b <- if (is_umap) cost$b else 1
+    # On a fine grid the stabilized force is already smooth at grid scale.
+    fine_width <- 0.1 * min(sqrt(stabilization), a^(-0.5 / b))
+    native <- gradient && !is.null(workspace)
+    grid <- if (native) {
+      zufft_umap_field_cpp(
+        workspace,
+        Y,
+        fft$grid_interval,
+        fft_fast_boxes,
+        a,
+        b,
+        stabilization,
+        fine_width,
+        max(1L, n_threads)
+      )
+    } else {
+      fft_sne_grid(Y, fft$grid_interval)
+    }
     if (is.null(grid)) {
       fn <- if (gradient) exact_gradient else exact_score
       return(fn(cost, Y))
     }
-    a <- if (method %in% c("umap", "sampled_umap")) cost$a else 1
-    b <- if (method %in% c("umap", "sampled_umap")) cost$b else 1
-    # The log-complement objective is sharper than the stabilized force.
-    radius <- (if (gradient) 1.5 else 2) * grid$width
-    if (gradient) {
-      # On a fine grid, the stabilized force is already smooth at grid scale.
-      stabilization <- if (method == "largevis") gr_eps else gr_eps + eps
-      if (method == "sampled_umap") {
-        stabilization <- 0.001
-      }
-      scale <- min(sqrt(stabilization), a^(-0.5 / b))
-      if (grid$width <= 0.1 * scale) {
+    if (native) {
+      force <- grid$force
+      radius <- grid$radius
+      mass <- 0
+    } else {
+      # The log-complement objective is sharper than the stabilized force.
+      radius <- (if (gradient) 1.5 else 2) * grid$width
+      if (gradient && grid$width <= fine_width) {
         radius <- 0
       }
+      kernel <- fft_bernoulli_grid_cpp(
+        grid$d2,
+        method,
+        eps,
+        gr_eps,
+        a,
+        b,
+        radius,
+        gradient,
+        n_threads
+      )
+      convolve <- fft_grid_convolver(grid, fft$transform, mass_only = !gradient)
+      fields <- convolve(kernel, if (gradient) 1:3 else 1L)
+      force <- if (gradient) fft_grid_force(grid, fields) else NULL
+      mass <- if (gradient) {
+        0
+      } else {
+        sum(fields[, 1L] - fft_self_mass(grid, kernel))
+      }
     }
-    kernel <- fft_bernoulli_grid_cpp(
-      grid$d2,
-      method,
-      eps,
-      gr_eps,
-      a,
-      b,
-      radius,
-      gradient,
-      n_threads
-    )
-    convolve <- fft_grid_convolver(grid, fft$transform, mass_only = !gradient)
-    fields <- convolve(kernel, if (gradient) 1:3 else 1L)
-    force <- if (gradient) fft_grid_force(grid, fields) else NULL
-    mass <- if (gradient) 0 else sum(fields[, 1L] - fft_self_mass(grid, kernel))
     bernoulli_finish(
       cost,
       Y,

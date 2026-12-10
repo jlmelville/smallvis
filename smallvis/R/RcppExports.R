@@ -105,6 +105,10 @@ zufft_tsne_sums_cpp <- function(workspace, points, interval, fast_boxes, workers
     .Call(`_smallvis_zufft_tsne_sums_cpp`, workspace, points, interval, fast_boxes, workers, mass_only, reuse, hybrid)
 }
 
+zufft_umap_field_cpp <- function(workspace, points, interval, fast_boxes, a, b, stabilization, fine_width, workers) {
+    .Call(`_smallvis_zufft_umap_field_cpp`, workspace, points, interval, fast_boxes, a, b, stabilization, fine_width, workers)
+}
+
 fft_stencil_cpp <- function(first, stride, wx, wy) {
     .Call(`_smallvis_fft_stencil_cpp`, first, stride, wx, wy)
 }
