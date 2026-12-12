@@ -35,7 +35,8 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.2.9001" id="smallvis-0029001">smallvis 0.0.2.9001<a class="anchor" aria-label="anchor" href="#smallvis-0029001"></a></h2>
-<ul><li><p>Set <code>calibration = "newton"</code> to accelerate Gaussian or exponential perplexity calibration and UMAP smooth k-neighbor distance calibration. The default is <code>"bisection"</code>.</p></li>
+<ul><li><p>Hybrid t-SNE accepts <code>repulsion_reuse = TRUE</code> in the method list. After 20 updates it refreshes full repulsion every second update during early exaggeration and every third update otherwise. Neighbor forces and scores stay current. The default is <code>FALSE</code>.</p></li>
+<li><p>Set <code>calibration = "newton"</code> to accelerate Gaussian or exponential perplexity calibration and UMAP smooth k-neighbor distance calibration. The default is <code>"bisection"</code>.</p></li>
 <li><p>Hybrid t-SNE accepts <code>rebuild_interval = 4</code> in the method list to refit the tree between rebuilds on consecutive tree gradients. The first tree gradient after an FFT gradient always rebuilds. The default of 1 rebuilds on every tree gradient.</p></li>
 <li><p>Ordinary FFT UMAP with <code>fft_backend = "zufft"</code> now spreads and gathers its nine interpolation weights per point in native code and reuses grid buffers between updates. Both UMAP repulsion weightings use the full close-pair correction.</p></li>
 <li><p>Zufft t-SNE uses the requested workers for interpolation weights and field gathers on layouts with at least 49,152 points.</p></li>

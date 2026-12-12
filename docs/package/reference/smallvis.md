@@ -837,18 +837,31 @@ cycle on update 1.
 
 For two-dimensional t-SNE, `repulsion = "hybrid"` uses zufft when the
 padded FFT grid has at most 14 cells per point and at most four million
-cells in total. Otherwise it uses the mutual tree. Each gradient and
-score uses the current coordinates to choose the evaluator. The fit
-releases its FFT workspace when it switches to the tree and can switch
-back if the grid shrinks. Without the optional zufft package it uses the
+cells in total. Otherwise it uses the mutual tree. Each full repulsion
+evaluation and score uses the current coordinates to choose the
+evaluator. The fit releases its FFT workspace when it switches to the
+tree and can switch back if the grid shrinks. Without zufft it uses the
 mutual tree throughout. Both evaluators honor `n_threads`. The FFT stage
 accepts `grid_interval`, `fft_reuse`, `fft_kernel_cache`, and
 `fft_normalization`, and the tree stage accepts `theta` (default 0.35)
-and `rebuild_interval` (default 1). With `rebuild_interval = 4`,
-consecutive tree gradients rebuild on updates 1, 5, 9, and so on. An FFT
-gradient ends that cycle. Scores use a fresh tree when routed to the
-tree and leave the gradient schedule unchanged. Use a gradient-only
-optimizer such as the default `"dbd"`.
+and `rebuild_interval` (default 1). With `rebuild_interval = 4`, the fit
+rebuilds on tree gradients 1, 5, 9, and so on. An FFT gradient ends that
+cycle. Scores use a fresh tree when routed to the tree and leave the
+gradient schedule unchanged. Use a gradient-only optimizer such as the
+default `"dbd"`.
+
+For faster approximate updates, use
+`method = list("tsne", repulsion = "hybrid", repulsion_reuse = TRUE)`.
+The default is `FALSE`. With reuse, the first 20 updates use full
+repulsion. Starting on update 21, the fit refreshes it every second
+update during early exaggeration and every third update otherwise. A
+change in exaggeration starts a new cycle with a full evaluation.
+Between refreshes, the fit recomputes attraction and the repulsion
+between neighbors linked by nonzero input affinities. It holds the
+remaining repulsion and the normalizing constant fixed. Only full tree
+gradients advance the rebuild cycle. Scores still use the current
+coordinates. Reuse can change the optimization path and the final
+embedding.
 
 `bh = TRUE` selects Barnes-Hut and conflicts with any other explicit
 repulsion choice. With either tree, `theta = 0` directly sums all
