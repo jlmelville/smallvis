@@ -17,41 +17,65 @@ void validate_perplexity(double perplexity, std::size_t available) {
 }
 
 // The caller excludes self by passing its index, or size for a kNN row.
+template <bool newton>
 double shifted_entropy(const double *distances, std::size_t size,
-                       std::size_t self, double nearest, double beta) {
+                       std::size_t self, double nearest, double beta,
+                       double &variance) {
   double sum_w = 0.0;
   double sum_w_log_w = 0.0;
+  double sum_w_log_w2 = 0.0;
   for (std::size_t j = 0; j < size; ++j) {
     if (j != self) {
       const double log_w = -beta * (distances[j] - nearest);
       const double w = std::exp(log_w);
       sum_w += w;
       if (w > 0.0) {
-        sum_w_log_w += w * log_w;
+        const double weighted = w * log_w;
+        sum_w_log_w += weighted;
+        if (newton) {
+          sum_w_log_w2 += weighted * log_w;
+        }
       }
     }
   }
-  return std::log(sum_w) - sum_w_log_w / sum_w;
+  const double mean_log_w = sum_w_log_w / sum_w;
+  if (newton) {
+    variance = sum_w_log_w2 / sum_w - mean_log_w * mean_log_w;
+  }
+  return std::log(sum_w) - mean_log_w;
 }
 
 bool calibrate_row(const double *distances, std::size_t size, std::size_t self,
                    double nearest, double logU, double tol, int max_tries,
-                   double &beta, double *row_scale, double *weights) {
+                   double &beta, double *row_scale, double *weights,
+                   bool newton) {
   double lower = 0.0;
   double upper = std::numeric_limits<double>::infinity();
-  double diff = shifted_entropy(distances, size, self, nearest, beta) - logU;
+  const auto entropy = newton ? shifted_entropy<true> : shifted_entropy<false>;
+  double variance = 0.0;
+  double diff = entropy(distances, size, self, nearest, beta, variance) - logU;
 
   for (int tries = 0;
        std::isfinite(diff) && std::abs(diff) > tol && tries < max_tries;
        ++tries) {
     if (diff > 0.0) {
       lower = beta;
-      beta = std::isinf(upper) ? 2 * beta : (beta + upper) / 2;
     } else {
       upper = beta;
-      beta = (beta + lower) / 2;
     }
-    diff = shifted_entropy(distances, size, self, nearest, beta) - logU;
+    double next = std::isinf(upper) ? 2 * beta : (lower + upper) / 2;
+    // dH/d(log beta) = -Var(log W). Avoid large steps on flat entropy tails.
+    if (variance > 0.0) {
+      const double step = diff / variance;
+      if (std::abs(step) <= std::log(2.0)) {
+        const double candidate = beta * std::exp(step);
+        if (lower < candidate && candidate < upper) {
+          next = candidate;
+        }
+      }
+    }
+    beta = next;
+    diff = entropy(distances, size, self, nearest, beta, variance) - logU;
   }
 
   if (!std::isfinite(diff) || std::abs(diff) > tol) {
@@ -86,7 +110,7 @@ void find_beta_knn(std::vector<double> &knn_distances, std::size_t k,
                    double perplexity, double logU, double tol, int max_tries,
                    std::vector<double> &W, std::vector<double> &beta,
                    double *row_scale, std::vector<unsigned char> &used_fallback,
-                   std::size_t start_row, std::size_t end_row) {
+                   std::size_t start_row, std::size_t end_row, bool newton) {
   for (std::size_t i = start_row; i < end_row; ++i) {
     const std::size_t idx = i * k;
     auto *distances = knn_distances.data() + idx;
@@ -101,7 +125,7 @@ void find_beta_knn(std::vector<double> &knn_distances, std::size_t k,
     beta[i] = sum_d2i == 0.0 ? 0.0 : (0.5 * perplexity * k) / sum_d2i;
     if (!calibrate_row(distances, k, k, nearest, logU, tol, max_tries, beta[i],
                        row_scale == nullptr ? nullptr : row_scale + i,
-                       W.data() + idx)) {
+                       W.data() + idx, newton)) {
       used_fallback[i] = 1;
       std::fill_n(W.data() + idx, k, 1.0 / k);
     }
@@ -112,7 +136,7 @@ void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
                double perplexity, double logU, double tol, int max_tries,
                double *W, std::vector<double> &beta, double *row_scale,
                std::vector<unsigned char> &used_fallback, std::size_t start_row,
-               std::size_t end_row) {
+               std::size_t end_row, bool newton) {
 
   // Trials use contiguous per-worker storage. Scatter each completed row into
   // R's column-major output once, avoiding quadratic staging and transposes.
@@ -143,7 +167,7 @@ void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
     beta[i] = sum_d2i == 0.0 ? 0.0 : (0.5 * perplexity * n) / sum_d2i;
     if (!calibrate_row(D2i.data(), n, i, nearest, logU, tol, max_tries, beta[i],
                        row_scale == nullptr ? nullptr : row_scale + i,
-                       Wi.data())) {
+                       Wi.data(), newton)) {
       used_fallback[i] = 1;
       std::fill(Wi.begin(), Wi.end(), 0.0);
       std::vector<std::size_t> knn_idx;
@@ -174,7 +198,7 @@ List find_beta_knn_cpp(const NumericMatrix &knn_distances,
                        const IntegerMatrix &knn_indices, double perplexity = 15,
                        double tol = 1e-5, int max_tries = 50,
                        bool ret_sparse = false, std::size_t n_threads = 1,
-                       bool shift_rows = false) {
+                       bool shift_rows = false, bool newton = false) {
 
   const std::size_t n = knn_distances.nrow();
   const std::size_t k = knn_distances.ncol();
@@ -201,7 +225,7 @@ List find_beta_knn_cpp(const NumericMatrix &knn_distances,
   std::vector<unsigned char> used_fallback(n, 0);
   auto worker = [&](std::size_t start, std::size_t end, std::size_t) {
     find_beta_knn(knn_distances_vec, k, perplexity, logU, tol, max_tries, W,
-                  beta, scale, used_fallback, start, end);
+                  beta, scale, used_fallback, start, end, newton);
   };
   smallvis::parallel_for(n, n_threads, worker);
   const auto rows = fallback_rows(used_fallback);
@@ -233,7 +257,8 @@ List find_beta_knn_cpp(const NumericMatrix &knn_distances,
 // [[Rcpp::export]]
 List find_beta_cpp(const NumericMatrix &X, double perplexity = 15,
                    double tol = 1e-5, int max_tries = 50,
-                   std::size_t n_threads = 1, bool shift_rows = false) {
+                   std::size_t n_threads = 1, bool shift_rows = false,
+                   bool newton = false) {
 
   std::size_t n = X.nrow();
   std::size_t d = X.ncol();
@@ -255,7 +280,7 @@ List find_beta_cpp(const NumericMatrix &X, double perplexity = 15,
   std::vector<unsigned char> used_fallback(n, 0);
   auto worker = [&](std::size_t start, std::size_t end, std::size_t) {
     find_beta(X_vec, n, d, perplexity, logU, tol, max_tries, W_data, beta,
-              scale, used_fallback, start, end);
+              scale, used_fallback, start, end, newton);
   };
   smallvis::parallel_for(n, n_threads, worker);
   const auto rows = fallback_rows(used_fallback);

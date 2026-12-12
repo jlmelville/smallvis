@@ -143,6 +143,11 @@ test_that("perplexity diagnostics identify the input rows that fell back", {
       "^4 perplexity calibrations failed$"
     )
     expect_identical(fit[[field]], expected)
+    expect_warning(
+      fit <- run(use_cpp = use_cpp, calibration = "newton"),
+      "^4 perplexity calibrations failed$"
+    )
+    expect_identical(fit[[field]], expected)
     expect_warning(fit <- run(4, use_cpp = use_cpp), NA)
     expect_identical(fit[[field]], integer())
   }
@@ -205,6 +210,37 @@ test_that("dense Gaussian diagnostics retain calibrated precisions", {
   }
 })
 
+test_that("Newton calibration reaches the perplexity target on each backend", {
+  X <- cbind(sin(1:40), cos(1:40), (1:40) / 40)
+  fit <- function(solver, kernel, native, p = 5) {
+    smallvis(
+      X,
+      perplexity = p,
+      inp_kernel = kernel,
+      use_cpp = native,
+      calibration = solver,
+      scale = FALSE,
+      Y_init = X[, 1:2],
+      max_iter = 0,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ret_extra = c("V", "perplexity_fallback_rows")
+    )
+  }
+  for (kernel in c("gaussian", "exp", "nngaussian")) {
+    for (native in if (kernel == "gaussian") c(FALSE, TRUE) else FALSE) {
+      # The R path also accepts a separate entropy target for each row.
+      p <- if (kernel == "exp") rep(c(3, 6), 20) else 5
+      old <- fit("bisection", kernel, native, p)
+      new <- fit("newton", kernel, native, p)
+      expect_identical(new$perplexity_fallback_rows, integer())
+      expect_false(identical(new$V, old$V))
+      expect_lt(max(abs(shannonpr(new$V) - log(p))), 1e-5)
+    }
+  }
+  expect_error(fit("unknown", "gaussian", FALSE), "bisection.*newton")
+})
+
 test_that("Gaussian calibration preserves probabilities when raw weights underflow", {
   n <- 24L
   X <- diag(sqrt(1 + 1e-4 * (0:(n - 1L))))
@@ -239,7 +275,8 @@ test_that("Gaussian calibration preserves probabilities when raw weights underfl
     use_cpp = FALSE,
     kernel = "gaussian",
     graph = NULL,
-    bh = FALSE
+    bh = FALSE,
+    calibration = "bisection"
   ) {
     smallvis(
       X,
@@ -247,6 +284,7 @@ test_that("Gaussian calibration preserves probabilities when raw weights underfl
       inp_kernel = kernel,
       perplexity = 4,
       use_cpp = use_cpp,
+      calibration = calibration,
       neighbors = graph,
       bh = bh,
       Y_init = Y,
@@ -263,6 +301,8 @@ test_that("Gaussian calibration preserves probabilities when raw weights underfl
     expect_equal(res$V, matrix(0, n, n))
     expect_equal(res$adegin, rep(0, n))
     expect_equal(res$adegout, rep(0, n))
+    expect_warning(res <- run(use_cpp = native, calibration = "newton"), NA)
+    expect_lt(max(abs(res$P - dense_P)), 2e-7)
   }
   for (bh in c(FALSE, TRUE)) {
     expect_warning(res <- run(TRUE, "nngaussian", neighbors, bh), NA)

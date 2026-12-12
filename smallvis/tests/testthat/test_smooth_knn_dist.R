@@ -424,6 +424,37 @@ test_that("fractional UMAP k retains its continuous cardinality target", {
   }
 })
 
+test_that("Newton smooth distances preserve targets, ties and the sigma floor", {
+  X <- cbind(sin(1:20), (1:20) / 20)
+  D <- stats::dist(X)
+  k <- 6.5
+  fit <- function(solver) {
+    smallvis(
+      D,
+      method = "umap",
+      calibration = solver,
+      perplexity = k,
+      Y_init = X,
+      max_iter = 0,
+      ret_extra = "V",
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  old <- fit("bisection")
+  new <- fit("newton")
+  expect_false(identical(old$V, new$V))
+  expect_lt(max(abs(rowSums(new$V) - log2(k))), 1e-5)
+  expect_lt(max(abs(old$V - new$V)), 2e-5)
+
+  # Every neighbor is equally distant; the requested sum is unreachable.
+  tied <- stats::dist(diag(8))
+  expect_identical(
+    smooth_knn_distances(tied, k = 5, newton = TRUE),
+    smooth_knn_distances(tied, k = 5)
+  )
+})
+
 test_that("public UMAP neighborhoods enforce the reserved-self count contract", {
   X <- cbind(sin(1:12), cos(1:12))
   for (input in list(X, stats::dist(X))) {

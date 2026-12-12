@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* Set `calibration = "newton"` to accelerate Gaussian or exponential
+  perplexity calibration and UMAP smooth k-neighbor distance calibration.
+  The default is `"bisection"`.
+
 * Ordinary FFT UMAP with `fft_backend = "zufft"` now spreads and gathers its
   nine interpolation weights per point in native code and reuses grid buffers
   between updates. Both UMAP repulsion weightings use the full close-pair

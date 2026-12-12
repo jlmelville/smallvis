@@ -658,6 +658,11 @@
 #'   sections. Gaussian calibration requires each target to be finite and
 #'   between 1 and the number of observations minus 1. Failed native
 #'   calibrations use fallback affinities and report their count in a warning.
+#' @param calibration Search used to fit input perplexities and UMAP smooth
+#'   k-neighbor distances. The default, \code{"bisection"}, reproduces the
+#'   original search. \code{"newton"} uses derivative-based steps with a
+#'   bisection safeguard and the same accuracy target. Slight differences in
+#'   affinity weights can lead to different embedding trajectories.
 #' @param max_iter Maximum number of iterations in the optimization.
 #' @param pca If \code{TRUE}, apply PCA to reduce the dimensionality of
 #'   \code{X} before any perplexity calibration, but after apply any scaling
@@ -1255,7 +1260,8 @@ smallvis <- function(
   inp_kernel = NULL,
   nn = NULL,
   verbose = TRUE,
-  neighbors = NULL
+  neighbors = NULL,
+  calibration = c("bisection", "newton")
 ) {
   do.call(smallvis_run, as.list(match.call())[-1], envir = parent.frame())
 }
@@ -1303,6 +1309,7 @@ smallvis_run <- function(
   nn = NULL,
   verbose = TRUE,
   neighbors = NULL,
+  calibration = c("bisection", "newton"),
   prepared = NULL,
   prepare_only = FALSE,
   neighbor_perplexities = numeric()
@@ -1497,6 +1504,9 @@ smallvis_run <- function(
   # A repeat receives a pristine initialized cost list. R's copy-on-modify
   # semantics keep exaggeration and optimizer updates local to each run.
   if (initialize_cost) {
+    if (match.arg(calibration) == "newton") {
+      cost_fn$newton_calibration <- TRUE
+    }
     cost_fn <- cost_init(
       cost_fn,
       X,

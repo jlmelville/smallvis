@@ -303,7 +303,8 @@ smooth_knn_distances <-
     verbose = FALSE,
     neighbors = NULL,
     sparse = FALSE,
-    exact = FALSE
+    exact = FALSE,
+    newton = FALSE
   ) {
     tsmessage("Commencing smooth kNN distance calibration for k = ", formatC(k))
 
@@ -362,8 +363,13 @@ smooth_knn_distances <-
       }
 
       offsets <- -pmax(0, ith_distances[-1L] - rho[i])
-      for (iter in 1:n_iter) {
-        val <- sum(exp(offsets / mid))
+      # Endpoint and unattainable targets retain the original search and floor.
+      use_newton <- newton &&
+        sum(offsets == 0) < target &&
+        target < sum(is.finite(offsets))
+      for (iter in seq_len(n_iter)) {
+        weights <- exp(offsets / mid)
+        val <- sum(weights)
 
         if (abs(val - target) < tol) {
           break
@@ -371,15 +377,22 @@ smooth_knn_distances <-
 
         if (val > target) {
           hi <- mid
-          mid <- (lo + hi) / 2.0
         } else {
           lo <- mid
-          if (is.infinite(hi)) {
-            mid <- mid * 2
-          } else {
-            mid <- (lo + hi) / 2.0
+        }
+        if (use_newton) {
+          # Differentiate the membership sum in beta = 1 / sigma, then
+          # check the proposed sigma against the original sigma bracket.
+          slope <- sum(weights * offsets)
+          if (is.finite(slope) && slope < 0) {
+            candidate <- 1 / (1 / mid - (val - target) / slope)
+            if (candidate > lo && candidate < hi) {
+              mid <- candidate
+              next
+            }
           }
         }
+        mid <- if (is.infinite(hi)) mid * 2 else (lo + hi) / 2
       }
       sigma[i] <- mid
 

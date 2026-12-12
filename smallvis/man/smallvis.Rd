@@ -44,7 +44,8 @@ smallvis(
   inp_kernel = NULL,
   nn = NULL,
   verbose = TRUE,
-  neighbors = NULL
+  neighbors = NULL,
+  calibration = c("bisection", "newton")
 )
 }
 \arguments{
@@ -309,6 +310,12 @@ capped at the number of other observations. For \code{"skd"}, the
 neighborhood size includes self, so each row needs
 \code{floor(perplexity) - 1} non-self neighbors. The supplied graph
 defines the input affinities regardless of scaling or PCA.}
+
+\item{calibration}{Search used to fit input perplexities and UMAP smooth
+k-neighbor distances. The default, \code{"bisection"}, reproduces the
+original search. \code{"newton"} uses derivative-based steps with a
+bisection safeguard and the same accuracy target. Slight differences in
+affinity weights can lead to different embedding trajectories.}
 }
 \value{
 If \code{ret_extra} is \code{FALSE}, the embedded output coordinates

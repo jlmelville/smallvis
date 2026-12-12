@@ -37,6 +37,7 @@ sne_init <- function(
     )
   )
   shift_rows <- shift_affinity_rows(row_normalize, symmetrize)
+  newton <- isTRUE(cost[["newton_calibration"]])
   return_fallback_rows <- "perplexity_fallback_rows" %in% tolower(ret_extra)
   neighbors <- cost[["neighbors"]]
   if (!is.null(neighbors)) {
@@ -78,6 +79,7 @@ sne_init <- function(
       verbose = verbose,
       neighbors = neighbors,
       sparse = sparse,
+      newton = newton,
       exact = sparse && nn == "exact"
     )$P
     row_normalize <- FALSE
@@ -93,6 +95,7 @@ sne_init <- function(
       perplexities = perplexities,
       tol = 1e-5,
       verbose = verbose,
+      newton = newton,
       shift_rows = shift_rows
     )
     P <- x2ares$W
@@ -110,6 +113,7 @@ sne_init <- function(
       symmetrize = symmetrize,
       row_normalize = row_normalize,
       normalize = normalize,
+      newton = newton,
       verbose = verbose
     )
     cost$P <- mspres$P
@@ -186,6 +190,7 @@ sne_init <- function(
         perplexity = perplexity,
         n_threads = n_threads,
         ret_sparse = sparse,
+        newton = newton,
         shift_rows = shift_rows
       )
       P <- x2ares$P
@@ -217,6 +222,7 @@ sne_init <- function(
           perplexity,
           tol = 1e-5,
           n_threads = n_threads,
+          newton = newton,
           shift_rows = shift_rows
         )
         P <- x2ares$W
@@ -231,6 +237,7 @@ sne_init <- function(
           tol = 1e-5,
           kernel = kernel,
           verbose = verbose,
+          newton = newton,
           shift_rows = shift_rows
         )
         P <- x2ares$W
@@ -322,7 +329,8 @@ x2aff <- function(
   kernel = "gauss",
   verbose = FALSE,
   guesses = NULL,
-  shift_rows = FALSE
+  shift_rows = FALSE,
+  newton = FALSE
 ) {
   kernel <- match.arg(tolower(kernel), c("gaussian", "exp"))
   x_is_dist <- methods::is(X, "dist")
@@ -370,7 +378,7 @@ x2aff <- function(
       perplexity <- perps[i]
       logU <- log(perplexity)
     }
-    betamin <- -Inf
+    betamin <- 0
     betamax <- Inf
 
     if (x_is_dist) {
@@ -396,38 +404,36 @@ x2aff <- function(
 
     min_distance <- min(Di)
     offset <- Di - min_distance
-    sres <- shannon(offset, beta[i])
-    H <- sres$H
-    Wi <- sres$W
-    sumWi <- sres$Z
-
-    Hdiff <- H - logU
-    tries <- 0
-    while (is.finite(Hdiff) && abs(Hdiff) > tol && tries < 50) {
+    for (tries in 0:50) {
+      sres <- shannon(offset, beta[i], newton)
+      Hdiff <- sres$H - logU
+      if (!is.finite(Hdiff) || abs(Hdiff) <= tol || tries == 50) {
+        break
+      }
       if (Hdiff > 0) {
         betamin <- beta[i]
-        if (is.infinite(betamax)) {
-          beta[i] <- beta[i] * 2
-        } else {
-          beta[i] <- (beta[i] + betamax) / 2
-        }
       } else {
         betamax <- beta[i]
-        if (is.infinite(betamin)) {
-          beta[i] <- beta[i] / 2
-        } else {
-          beta[i] <- (beta[i] + betamin) / 2
+      }
+      # dH/d(log beta) = -Var(log W). Limit Newton steps to a
+      # factor of two so a nearly flat entropy cannot launch beta far away.
+      if (newton && sres$variance > 0) {
+        step <- Hdiff / sres$variance
+        if (abs(step) <= log(2)) {
+          candidate <- beta[i] * exp(step)
+          if (candidate > betamin && candidate < betamax) {
+            beta[i] <- candidate
+            next
+          }
         }
       }
-
-      sres <- shannon(offset, beta[i])
-      H <- sres$H
-      Wi <- sres$W
-      sumWi <- sres$Z
-
-      Hdiff <- H - logU
-      tries <- tries + 1
+      beta[i] <- if (is.infinite(betamax)) {
+        2 * beta[i]
+      } else {
+        (betamin + betamax) / 2
+      }
     }
+    Wi <- sres$W
     raw_scale <- exp(-min_distance * beta[i])
     if (
       !is.finite(Hdiff) || abs(Hdiff) > tol || (!shift_rows && raw_scale == 0)
@@ -448,7 +454,7 @@ x2aff <- function(
       if (is.null(guesses) && i < n) {
         beta[i + 1] <- beta[i]
       }
-      intd[i] <- intd_x2aff(offset, beta[i], Wi, sumWi, H)
+      intd[i] <- intd_x2aff(offset, beta[i], Wi, sres$Z, sres$H)
       if (shift_rows) {
         row_scale[i] <- raw_scale
         W[i, -i] <- Wi
@@ -481,19 +487,26 @@ x2aff <- function(
 
 # Offsets are measured from the nearest non-self neighbor, so at least one
 # weight is 1 even when the original weights would all underflow.
-shannon <- function(offset, beta) {
+shannon <- function(offset, beta, newton = FALSE) {
   logW <- -beta * offset
   W <- exp(logW)
   Z <- sum(W)
 
+  variance <- 0
   if (!is.finite(Z) || Z <= 0) {
     # No probability distribution exists; zero entropy would imply success at 1.
     H <- NA_real_
   } else {
     positive <- W > 0
-    H <- log(Z) - sum(logW[positive] * W[positive]) / Z
+    logw <- logW[positive]
+    weighted <- logw * W[positive]
+    mean_logw <- sum(weighted) / Z
+    H <- log(Z) - mean_logw
+    if (newton) {
+      variance <- sum(weighted * logw) / Z - mean_logw^2
+    }
   }
-  list(W = W, Z = Z, H = H)
+  list(W = W, Z = Z, H = H, variance = variance)
 }
 
 x2aff_sigma <- function(
@@ -728,7 +741,8 @@ msp <- function(
   row_normalize = TRUE,
   normalize = TRUE,
   verbose = FALSE,
-  guesses = NULL
+  guesses = NULL,
+  newton = FALSE
 ) {
   if (methods::is(X, "dist")) {
     n <- attr(X, "Size")
@@ -762,6 +776,7 @@ msp <- function(
       kernel = "gauss",
       verbose = verbose,
       guesses = guesses,
+      newton = newton,
       shift_rows = shift_rows
     )
     used_fallback[x2a_res$fallback_rows] <- TRUE
@@ -804,7 +819,8 @@ idp <- function(
   tol = 1e-5,
   verbose = FALSE,
   guesses = NULL,
-  shift_rows = FALSE
+  shift_rows = FALSE,
+  newton = FALSE
 ) {
   if (methods::is(X, "dist")) {
     n <- attr(X, "Size")
@@ -842,6 +858,7 @@ idp <- function(
       kernel = "gauss",
       verbose = verbose,
       guesses = guesses,
+      newton = newton,
       shift_rows = shift_rows
     )
     corr_dim <- mean(x2a_res$dint)
