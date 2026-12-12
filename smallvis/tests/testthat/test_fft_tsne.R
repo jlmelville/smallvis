@@ -415,6 +415,45 @@ test_that("hybrid t-SNE routes gradient and score on either side of 14 cells per
   expect_identical(capped(large), "tree")
 })
 
+test_that("hybrid refits consecutive tree gradients independently of scores", {
+  skip_if_not_installed("zufft")
+  i <- seq_len(512)
+  spread <- cbind((i %% 7) * 5 + sin(i), 20 * cos(i / 5))
+  moved <- spread[order(sin(i)), ]
+  line <- cbind(i / length(i), 0)
+  prepare <- function(repulsion, ...) {
+    smallvis_run(
+      spread,
+      method = list("tsne", repulsion = repulsion, ...),
+      n_threads = 1L,
+      perplexity = 4,
+      nn = "exact",
+      prepare_only = TRUE,
+      verbose = FALSE
+    )$cost_fn
+  }
+  cost <- prepare("hybrid", rebuild_interval = 4)
+  tree <- prepare("mutual", rebuild_interval = 4)
+  fresh <- prepare("hybrid")
+  cost <- cost$gr(cost, spread)
+  tree <- tree$gr(tree, spread)
+  expect_identical(cost$G, tree$G)
+  for (update in seq_len(4L)) {
+    for (Y in list(moved, line)) {
+      cost <- cost$pfn(cost, Y)
+      expect_identical(cost$pcost, fresh$pfn(fresh, Y)$pcost)
+    }
+    cost <- cost$gr(cost, moved)
+    tree <- tree$gr(tree, moved)
+    expect_identical(cost$G, tree$G)
+    if (update == 1L) expect_false(identical(cost$G, fresh$gr(fresh, moved)$G))
+  }
+  cost <- cost$gr(cost, line)
+  expect_identical(cost$G, fresh$gr(fresh, line)$G)
+  cost <- cost$gr(cost, spread)
+  expect_identical(cost$G, fresh$gr(fresh, spread)$G)
+})
+
 test_that("hybrid is an opt-in two-dimensional t-SNE method", {
   run <- function(method = list("tsne", repulsion = "hybrid"), ...) {
     smallvis(
@@ -443,6 +482,10 @@ test_that("hybrid is an opt-in two-dimensional t-SNE method", {
   )
   expect_error(run(bh = TRUE), "conflicts")
   expect_error(run(theta = -1), "finite and nonnegative")
+  expect_error(
+    run(list("tsne", repulsion = "hybrid", rebuild_interval = 0)),
+    "rebuild_interval must be a positive integer"
+  )
   expect_error(run(list("tee", repulsion = "hybrid")), "only t-SNE")
   expect_error(
     run(list("tsne", repulsion = "hybrid", fft_reuse = NA)),

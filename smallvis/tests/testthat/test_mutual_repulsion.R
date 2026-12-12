@@ -220,6 +220,7 @@ test_that("each mutual t-SNE or UMAP start owns its gradient tree", {
   )
   for (method in list(
     list("tsne", repulsion = "mutual", rebuild_interval = 4),
+    list("tsne", repulsion = "hybrid", rebuild_interval = 4),
     list("umap", repulsion = "mutual", rebuild_interval = 3, refit_after = 2)
   )) {
     args$method <- method

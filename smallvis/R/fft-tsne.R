@@ -50,15 +50,17 @@ hybrid_tsne <- function(
   grid_interval = 1,
   fft_reuse = NULL,
   fft_kernel_cache = FALSE,
-  fft_normalization = "parseval"
+  fft_normalization = "parseval",
+  rebuild_interval = 1L
 ) {
+  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
   check_fft_kernel_cache(fft_kernel_cache)
   three_field <- tsne_three_field(fft_normalization)
   check_fft_grid_options(grid_interval, fft_reuse)
   tree <- mutual_settings(theta, n_threads)
-  sums <- tree$sums
+  fft <- NULL
   if (requireNamespace("zufft", quietly = TRUE)) {
-    sums <- zufft_tsne_sums(
+    fft <- zufft_tsne_sums(
       grid_interval,
       n_threads,
       fft_reuse,
@@ -67,7 +69,8 @@ hybrid_tsne <- function(
       three_field
     )
   }
-  cauchy_tsne_cost(
+  sums <- if (is.null(fft)) tree$sums else fft
+  cost <- cauchy_tsne_cost(
     perplexity,
     inp_kernel,
     nn,
@@ -75,6 +78,7 @@ hybrid_tsne <- function(
     n_threads,
     list(repulsion = "hybrid", label = "Hybrid", sums = sums)
   )
+  with_mutual_refits(cost, rebuild_interval, theta, n_threads, eps, fft)
 }
 
 tsne_three_field <- function(fft_normalization) {
@@ -111,7 +115,7 @@ zufft_tsne_sums <- function(
   workers <- max(1L, n_threads)
   reuse <- is.null(fft_reuse) || isTRUE(fft_reuse)
   hybrid <- !is.null(mutual)
-  function(Y, mass_only = FALSE) {
+  function(Y, mass_only = FALSE, use_fallback = TRUE) {
     result <- zufft_tsne_sums_cpp(
       workspace,
       Y,
@@ -122,7 +126,7 @@ zufft_tsne_sums <- function(
       reuse,
       hybrid
     )
-    if (is.null(result)) mutual(Y, mass_only) else result
+    if (is.null(result) && use_fallback) mutual(Y, mass_only) else result
   }
 }
 

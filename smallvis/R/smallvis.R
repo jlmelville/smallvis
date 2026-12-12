@@ -295,7 +295,11 @@
 #' uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
 #' The FFT stage accepts \code{grid_interval}, \code{fft_reuse},
 #' \code{fft_kernel_cache}, and \code{fft_normalization}, and
-#' the tree stage accepts \code{theta} (default 0.35). Use a gradient-only
+#' the tree stage accepts \code{theta} (default 0.35) and
+#' \code{rebuild_interval} (default 1). With \code{rebuild_interval = 4},
+#' consecutive tree gradients rebuild on updates 1, 5, 9, and so on.
+#' An FFT gradient ends that cycle. Scores use a fresh tree when routed to
+#' the tree and leave the gradient schedule unchanged. Use a gradient-only
 #' optimizer such as the default \code{"dbd"}.
 #'
 #' \code{bh = TRUE} selects Barnes-Hut and conflicts with any other explicit

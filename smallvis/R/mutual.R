@@ -53,9 +53,24 @@ mutual_tsne <- function(
     n_threads,
     mutual_settings(theta, n_threads)
   )
-  if (rebuild_interval > 1L) {
-    cost$gradient_only <- TRUE
-    cost$gr <- function(cost, Y) {
+  with_mutual_refits(cost, rebuild_interval, theta, n_threads, eps)
+}
+
+with_mutual_refits <- function(
+  cost,
+  rebuild_interval,
+  theta,
+  n_threads,
+  eps,
+  fft = NULL
+) {
+  if (rebuild_interval == 1L) {
+    return(cost)
+  }
+  cost$gradient_only <- TRUE
+  cost$gr <- function(cost, Y) {
+    sums <- if (!is.null(fft)) fft(Y, use_fallback = FALSE)
+    if (is.null(sums)) {
       # Prepared input can be shared by multiple starts. Each fit gets its
       # own tree on its first gradient, after input preparation.
       if (is.null(cost$mutual_workspace)) {
@@ -68,8 +83,11 @@ mutual_tsne <- function(
         n_threads,
         cost$mutual_workspace
       )
-      cauchy_tsne_gradient(cost, Y, sums, eps, n_threads)
+    } else {
+      # Start a fresh tree cycle if a later gradient switches back.
+      cost$mutual_workspace <- NULL
     }
+    cauchy_tsne_gradient(cost, Y, sums, eps, n_threads)
   }
   cost
 }

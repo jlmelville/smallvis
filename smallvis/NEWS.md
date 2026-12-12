@@ -4,6 +4,11 @@
   perplexity calibration and UMAP smooth k-neighbor distance calibration.
   The default is `"bisection"`.
 
+* Hybrid t-SNE accepts `rebuild_interval = 4` in the method list to refit
+  the tree between rebuilds on consecutive tree gradients. The first tree
+  gradient after an FFT gradient always rebuilds. The default of 1 rebuilds
+  on every tree gradient.
+
 * Ordinary FFT UMAP with `fft_backend = "zufft"` now spreads and gathers its
   nine interpolation weights per point in native code and reuses grid buffers
   between updates. Both UMAP repulsion weightings use the full close-pair
