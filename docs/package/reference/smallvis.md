@@ -46,7 +46,8 @@ smallvis(
   inp_kernel = NULL,
   nn = NULL,
   verbose = TRUE,
-  neighbors = NULL
+  neighbors = NULL,
+  calibration = c("bisection", "newton")
 )
 ```
 
@@ -388,6 +389,14 @@ smallvis(
   so each row needs `floor(perplexity) - 1` non-self neighbors. The
   supplied graph defines the input affinities regardless of scaling or
   PCA.
+
+- calibration:
+
+  Search used to fit input perplexities and UMAP smooth k-neighbor
+  distances. The default, `"bisection"`, reproduces the original search.
+  `"newton"` uses derivative-based steps with a bisection safeguard and
+  the same accuracy target. Slight differences in affinity weights can
+  lead to different embedding trajectories.
 
 ## Value
 

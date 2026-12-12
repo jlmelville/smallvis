@@ -83,7 +83,8 @@ variety of neighbor embedding methods.</p>
 <span>  inp_kernel <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  nn <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  neighbors <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  neighbors <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  calibration <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bisection"</span>, <span class="st">"newton"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -427,6 +428,14 @@ capped at the number of other observations. For <code>"skd"</code>, the
 neighborhood size includes self, so each row needs
 <code>floor(perplexity) - 1</code> non-self neighbors. The supplied graph
 defines the input affinities regardless of scaling or PCA.</p></dd>
+
+
+<dt id="arg-calibration">calibration<a class="anchor" aria-label="anchor" href="#arg-calibration"></a></dt>
+<dd><p>Search used to fit input perplexities and UMAP smooth
+k-neighbor distances. The default, <code>"bisection"</code>, reproduces the
+original search. <code>"newton"</code> uses derivative-based steps with a
+bisection safeguard and the same accuracy target. Slight differences in
+affinity weights can lead to different embedding trajectories.</p></dd>
 
 </dl></div>
     <div class="section level2">
