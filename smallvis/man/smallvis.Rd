@@ -704,19 +704,31 @@ on, refitting the tree on the three intervening updates. Set
 
 For two-dimensional t-SNE, \code{repulsion = "hybrid"} uses zufft when
 the padded FFT grid has at most 14 cells per point and at most four
-million cells in total. Otherwise it uses the mutual tree. Each gradient
-and score uses the current coordinates to choose the evaluator. The fit
-releases its FFT workspace when it switches to the tree and can switch
-back if the grid shrinks. Without the optional \pkg{zufft} package it
+million cells in total. Otherwise it uses the mutual tree. Each full
+repulsion evaluation and score uses the current coordinates to choose
+the evaluator. The fit releases its FFT workspace when it switches to
+the tree and can switch back if the grid shrinks. Without \pkg{zufft} it
 uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
 The FFT stage accepts \code{grid_interval}, \code{fft_reuse},
 \code{fft_kernel_cache}, and \code{fft_normalization}, and
 the tree stage accepts \code{theta} (default 0.35) and
 \code{rebuild_interval} (default 1). With \code{rebuild_interval = 4},
-consecutive tree gradients rebuild on updates 1, 5, 9, and so on.
+the fit rebuilds on tree gradients 1, 5, 9, and so on.
 An FFT gradient ends that cycle. Scores use a fresh tree when routed to
 the tree and leave the gradient schedule unchanged. Use a gradient-only
 optimizer such as the default \code{"dbd"}.
+
+For faster approximate updates, use
+\code{method = list("tsne", repulsion = "hybrid", repulsion_reuse = TRUE)}.
+The default is \code{FALSE}. With reuse, the first 20 updates use full
+repulsion. Starting on update 21, the fit refreshes it every second update
+during early exaggeration and every third update otherwise. A change in
+exaggeration starts a new cycle with a full evaluation. Between refreshes,
+the fit recomputes attraction and the repulsion between neighbors linked
+by nonzero input affinities. It holds the remaining repulsion and the
+normalizing constant fixed. Only full tree gradients advance the rebuild
+cycle. Scores still use the current coordinates. Reuse can change the
+optimization path and the final embedding.
 
 \code{bh = TRUE} selects Barnes-Hut and conflicts with any other explicit
 repulsion choice. With either tree, \code{theta = 0} directly sums all

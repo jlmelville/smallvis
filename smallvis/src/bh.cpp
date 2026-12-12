@@ -806,6 +806,50 @@ double bernoulli_near_pairs(const std::vector<double> &Y, double radius,
   return std::accumulate(sums.begin(), sums.end(), 0.0);
 }
 
+// The symmetric, zero-diagonal graph supplies both directions of each pair.
+// Only attraction uses P's values (including any exaggeration). On refresh
+// return the two forces separately. With a cached 1/Z fuse them in one pass.
+template <bool Refresh>
+List tsne_graph_forces(const IntegerVector &indices,
+                       const IntegerVector &indptr, const NumericVector &P_data,
+                       const NumericMatrix &embedding, std::size_t n_threads,
+                       double inverse_z) {
+  const int n = embedding.nrow();
+  const auto Y = as<std::vector<double>>(transpose(embedding));
+  const int *rows = indices.begin(), *offsets = indptr.begin();
+  const double *p = P_data.begin();
+  NumericMatrix result(n, 2), repulsion(Refresh ? n : 0, 2);
+  double *out = result.begin(), *rep = repulsion.begin();
+  smallvis::parallel_for(
+      n, n_threads, [&](std::size_t start, std::size_t end, std::size_t) {
+        for (std::size_t i = start; i < end; ++i) {
+          double ax = 0, ay = 0, rx = 0, ry = 0;
+          for (int k = offsets[i]; k < offsets[i + 1]; ++k) {
+            const std::size_t j = rows[k];
+            const double dx = Y[2 * i] - Y[2 * j];
+            const double dy = Y[2 * i + 1] - Y[2 * j + 1];
+            const double q = CauchyKernel{}.weight(dx * dx + dy * dy);
+            const double w = Refresh ? p[k] * q : q * (p[k] - q * inverse_z);
+            if (Refresh) {
+              rx += q * q * dx;
+              ry += q * q * dy;
+            }
+            ax += w * dx;
+            ay += w * dy;
+          }
+          out[i] = ax;
+          out[i + n] = ay;
+          if (Refresh) {
+            rep[i] = rx;
+            rep[i + n] = ry;
+          }
+        }
+      });
+  if (Refresh)
+    return List::create(_["attraction"] = result, _["repulsion"] = repulsion);
+  return List::create(_["combined"] = result);
+}
+
 } // namespace
 
 // [[Rcpp::export]]
@@ -930,6 +974,24 @@ NumericMatrix sne_sparse_attraction_cpp(const IntegerVector &indices,
   }
   NumericMatrix result(2, embedding.nrow(), gradient.begin());
   return transpose(result);
+}
+
+// [[Rcpp::export(rng = false)]]
+List tsne_graph_forces_cpp(const IntegerVector &indices,
+                           const IntegerVector &indptr,
+                           const NumericVector &P_data,
+                           const NumericMatrix &embedding,
+                           std::size_t n_threads, double inverse_z = 0.0) {
+  const int n = embedding.nrow();
+  if (embedding.ncol() != 2 || indptr.size() != n + 1LL ||
+      indices.size() != P_data.size()) {
+    stop("Incompatible t-SNE graph and embedding");
+  }
+  if (inverse_z == 0.0)
+    return tsne_graph_forces<true>(indices, indptr, P_data, embedding,
+                                   n_threads, inverse_z);
+  return tsne_graph_forces<false>(indices, indptr, P_data, embedding, n_threads,
+                                  inverse_z);
 }
 
 // [[Rcpp::export]]

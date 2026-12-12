@@ -415,6 +415,106 @@ test_that("hybrid t-SNE routes gradient and score on either side of 14 cells per
   expect_identical(capped(large), "tree")
 })
 
+test_that("hybrid reuse replaces only graph repulsion at the last full Z", {
+  # Prescribed layouts let a dense oracle check the force before the optimizer
+  # moves the points, including both lags and a reset during a reuse cycle.
+  cost <- smallvis_run(
+    iris10,
+    method = list("tsne", repulsion = "hybrid", repulsion_reuse = TRUE),
+    perplexity = 2,
+    nn = "exact",
+    theta = 0,
+    eps = 1e-5,
+    n_threads = 2L,
+    prepare_only = TRUE,
+    verbose = FALSE
+  )$cost_fn
+  graph <- as.matrix(cost$P) > 0
+  expect_true(any(!graph & row(graph) != col(graph)))
+  cost <- start_exaggerating(cost, 4)
+  for (i in seq_len(32)) {
+    if (i == 24) {
+      cost <- stop_exaggerating(cost, 4)
+    }
+    if (i == 28) {
+      cost <- start_exaggerating(cost, 2)
+    }
+    Y <- cbind(sin(seq_len(10) + i / 7), cos(seq_len(10) * i / 13))
+    dx <- outer(Y[, 1], Y[, 1], "-")
+    dy <- outer(Y[, 2], Y[, 2], "-")
+    q <- 1 / (1 + dx^2 + dy^2)
+    diag(q) <- 0
+    force <- function(w) cbind(rowSums(w * dx), rowSums(w * dy))
+    if (i <= 21 || i %in% c(23, 24, 27, 28, 31)) {
+      z <- sum(q) + 1e-5
+      off_graph <- force(q^2 * !graph)
+    }
+    expected <- 4 *
+      (force(as.matrix(cost$P) * q) -
+        (off_graph + force(q^2 * graph)) / z)
+    cost <- cost$gr(cost, Y)
+    expect_equal(cost$G, expected, tolerance = 1e-12, info = paste("step", i))
+  }
+})
+
+test_that("hybrid reuse starts fresh for every fit and leaves scores current", {
+  method <- list("tsne", repulsion = "hybrid", theta = 0, rebuild_interval = 4)
+  run <- function(
+    method,
+    steps,
+    epoch = steps,
+    repeats = FALSE,
+    init = iris10[, 1:2]
+  ) {
+    args <- list(
+      X = iris10,
+      method = method,
+      perplexity = 2,
+      nn = "exact",
+      opt = list("adam", eta = 0.05),
+      Y_init = init,
+      max_iter = steps,
+      epoch = epoch,
+      tol = 0,
+      min_cost = -Inf,
+      epoch_callback = FALSE,
+      ret_extra = "P",
+      verbose = FALSE
+    )
+    if (repeats) {
+      return(do.call(smallvis_rep, c(list(nrep = 2, keep_all = TRUE), args)))
+    }
+    do.call(smallvis, args)
+  }
+  reuse <- c(method, list(repulsion_reuse = TRUE))
+  expect_identical(run(reuse, 21)$Y, run(method, 21)$Y)
+  fresh <- run(method, 32)
+  expect_identical(run(c(method, list(repulsion_reuse = FALSE)), 32)$Y, fresh$Y)
+  fit <- run(reuse, 32)
+  expect_false(identical(fit$Y, fresh$Y))
+  expect_equal(
+    sum(fit$costs),
+    tsne_reference_cost(fit$P, fit$Y),
+    tolerance = 1e-10
+  )
+  set.seed(42)
+  repeats <- run(reuse, 32, 1, TRUE)
+  set.seed(42)
+  for (repeat_fit in repeats) {
+    expect_identical(repeat_fit$Y, run(reuse, 32, init = "rand")$Y)
+  }
+  for (value in list(NULL, NA, 1, c(TRUE, FALSE))) {
+    expect_error(
+      run(c(method, list(repulsion_reuse = value)), 1),
+      "repulsion_reuse must be TRUE or FALSE"
+    )
+  }
+  expect_error(
+    run(list("tsne", repulsion = "mutual", repulsion_reuse = TRUE), 1),
+    "Unknown method option: repulsion_reuse"
+  )
+})
+
 test_that("hybrid refits consecutive tree gradients independently of scores", {
   skip_if_not_installed("zufft")
   i <- seq_len(512)
@@ -452,6 +552,26 @@ test_that("hybrid refits consecutive tree gradients independently of scores", {
   expect_identical(cost$G, fresh$gr(fresh, line)$G)
   cost <- cost$gr(cost, spread)
   expect_identical(cost$G, fresh$gr(fresh, spread)$G)
+
+  # Only full gradients should advance the refit cycle. A compact layout
+  # during a skipped update or score must leave the tree in place.
+  delayed <- prepare("hybrid", rebuild_interval = 4, repulsion_reuse = TRUE)
+  full <- prepare("hybrid", rebuild_interval = 4)
+  for (step in seq_len(30)) {
+    Y <- if (step <= 21) {
+      spread
+    } else if (step %in% c(24, 30)) {
+      moved
+    } else {
+      line
+    }
+    delayed <- delayed$pfn(delayed, line)
+    delayed <- delayed$gr(delayed, Y)
+    if (step <= 21 || step %in% c(24, 27, 30)) {
+      full <- full$gr(full, Y)
+      expect_identical(delayed$G, full$G)
+    }
+  }
 })
 
 test_that("hybrid is an opt-in two-dimensional t-SNE method", {

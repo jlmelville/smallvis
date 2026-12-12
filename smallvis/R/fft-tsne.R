@@ -51,8 +51,16 @@ hybrid_tsne <- function(
   fft_reuse = NULL,
   fft_kernel_cache = FALSE,
   fft_normalization = "parseval",
-  rebuild_interval = 1L
+  rebuild_interval = 1L,
+  repulsion_reuse = FALSE
 ) {
+  if (
+    !is.logical(repulsion_reuse) ||
+      length(repulsion_reuse) != 1L ||
+      is.na(repulsion_reuse)
+  ) {
+    stop("repulsion_reuse must be TRUE or FALSE")
+  }
   check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
   check_fft_kernel_cache(fft_kernel_cache)
   three_field <- tsne_three_field(fft_normalization)
@@ -78,7 +86,42 @@ hybrid_tsne <- function(
     n_threads,
     list(repulsion = "hybrid", label = "Hybrid", sums = sums)
   )
-  with_mutual_refits(cost, rebuild_interval, theta, n_threads, eps, fft)
+  cost <- with_mutual_refits(cost, rebuild_interval, theta, n_threads, eps, fft)
+  if (repulsion_reuse) with_tsne_reuse(cost, n_threads) else cost
+}
+
+# Wrap the chosen full gradient so only refreshes advance the hybrid solver
+# and its tree cycle. The cost list is private to each optimization run.
+with_tsne_reuse <- function(cost, n_threads) {
+  full_gradient <- cost$gr
+  exaggerate <- cost$exaggerate
+  cost$tsne_reuse <- list(updates = 0L, period = 3L, left = 0L)
+  cost$exaggerate <- function(cost, exaggeration_factor) {
+    cost <- exaggerate(cost, exaggeration_factor)
+    updates <- cost$tsne_reuse$updates
+    # Only the initial exaggeration starts before the first gradient.
+    period <- if (updates == 0L) 2L else 3L
+    cost$tsne_reuse <- list(updates = updates, period = period, left = 0L)
+    cost
+  }
+  cost$gr <- function(cost, Y) {
+    state <- cost$tsne_reuse
+    state$updates <- state$updates + 1L
+    if (state$left == 0L) {
+      if (state$updates > 20L) {
+        state$left <- state$period - 1L
+      }
+      cost$tsne_reuse <- state
+      return(full_gradient(cost, Y))
+    }
+    P <- cost$P
+    edges <- tsne_graph_forces_cpp(P@i, P@p, P@x, Y, n_threads, state$inverse_z)
+    cost$G <- 4 * (edges$combined - state$remainder)
+    state$left <- state$left - 1L
+    cost$tsne_reuse <- state
+    cost
+  }
+  cost
 }
 
 tsne_three_field <- function(fft_normalization) {
@@ -189,7 +232,17 @@ cauchy_tsne_cost <- function(
 
 cauchy_tsne_gradient <- function(cost, Y, repulsion, eps, n_threads) {
   P <- cost$P
-  attraction <- sne_sparse_attraction_cpp(P@i, P@p, P@x, Y, n_threads)
-  cost$G <- 4 * (attraction - repulsion$force / (repulsion$Z + eps))
+  denom <- repulsion$Z + eps
+  if (!is.null(cost$tsne_reuse) && cost$tsne_reuse$left > 0L) {
+    # Keep the full solver's gradient on refresh. On intervening updates
+    # replace just the graph contribution at the same normalization.
+    edges <- tsne_graph_forces_cpp(P@i, P@p, P@x, Y, n_threads)
+    cost$tsne_reuse$inverse_z <- 1 / denom
+    cost$tsne_reuse$remainder <- (repulsion$force - edges$repulsion) / denom
+    attraction <- edges$attraction
+  } else {
+    attraction <- sne_sparse_attraction_cpp(P@i, P@p, P@x, Y, n_threads)
+  }
+  cost$G <- 4 * (attraction - repulsion$force / denom)
   cost
 }

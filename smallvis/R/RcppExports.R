@@ -21,6 +21,10 @@ sne_sparse_attraction_cpp <- function(indices, indptr, P_data, embedding, n_thre
     .Call(`_smallvis_sne_sparse_attraction_cpp`, indices, indptr, P_data, embedding, n_threads, alpha)
 }
 
+tsne_graph_forces_cpp <- function(indices, indptr, P_data, embedding, n_threads, inverse_z = 0.0) {
+    .Call(`_smallvis_tsne_graph_forces_cpp`, indices, indptr, P_data, embedding, n_threads, inverse_z)
+}
+
 bh_plogq_cpp <- function(indices, indptr, P_data, embedding, theta = 0.5, eps = 1e-16, n_threads = 1L) {
     .Call(`_smallvis_bh_plogq_cpp`, indices, indptr, P_data, embedding, theta, eps, n_threads)
 }

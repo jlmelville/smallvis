@@ -1,5 +1,10 @@
 # smallvis 0.0.2.9001
 
+* Hybrid t-SNE accepts `repulsion_reuse = TRUE` in the method list. After
+  20 updates it refreshes full repulsion every second update during early
+  exaggeration and every third update otherwise. Neighbor forces and scores
+  stay current. The default is `FALSE`.
+
 * Set `calibration = "newton"` to accelerate Gaussian or exponential
   perplexity calibration and UMAP smooth k-neighbor distance calibration.
   The default is `"bisection"`.
