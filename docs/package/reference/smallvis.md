@@ -843,8 +843,12 @@ releases its FFT workspace when it switches to the tree and can switch
 back if the grid shrinks. Without the optional zufft package it uses the
 mutual tree throughout. Both evaluators honor `n_threads`. The FFT stage
 accepts `grid_interval`, `fft_reuse`, `fft_kernel_cache`, and
-`fft_normalization`, and the tree stage accepts `theta` (default 0.35).
-Use a gradient-only optimizer such as the default `"dbd"`.
+`fft_normalization`, and the tree stage accepts `theta` (default 0.35)
+and `rebuild_interval` (default 1). With `rebuild_interval = 4`,
+consecutive tree gradients rebuild on updates 1, 5, 9, and so on. An FFT
+gradient ends that cycle. Scores use a fresh tree when routed to the
+tree and leave the gradient schedule unchanged. Use a gradient-only
+optimizer such as the default `"dbd"`.
 
 `bh = TRUE` selects Barnes-Hut and conflicts with any other explicit
 repulsion choice. With either tree, `theta = 0` directly sums all

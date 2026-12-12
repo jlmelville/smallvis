@@ -781,7 +781,11 @@ back if the grid shrinks. Without the optional <span class="pkg">zufft</span> pa
 uses the mutual tree throughout. Both evaluators honor <code>n_threads</code>.
 The FFT stage accepts <code>grid_interval</code>, <code>fft_reuse</code>,
 <code>fft_kernel_cache</code>, and <code>fft_normalization</code>, and
-the tree stage accepts <code>theta</code> (default 0.35). Use a gradient-only
+the tree stage accepts <code>theta</code> (default 0.35) and
+<code>rebuild_interval</code> (default 1). With <code>rebuild_interval = 4</code>,
+consecutive tree gradients rebuild on updates 1, 5, 9, and so on.
+An FFT gradient ends that cycle. Scores use a fresh tree when routed to
+the tree and leave the gradient schedule unchanged. Use a gradient-only
 optimizer such as the default <code>"dbd"</code>.</p>
 <p><code>bh = TRUE</code> selects Barnes-Hut and conflicts with any other explicit
 repulsion choice. With either tree, <code>theta = 0</code> directly sums all
