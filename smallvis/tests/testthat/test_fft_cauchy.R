@@ -57,6 +57,33 @@ test_that("FFT Cauchy methods reuse saved affinities and agree with exact BH", {
   }
 })
 
+test_that("FFT t-EE evaluates the mass only when scoring", {
+  # The redundant convolution leaves the coordinates unchanged.
+  convolver <- fft_grid_convolver
+  fields_used <- integer()
+  local_mocked_bindings(fft_grid_convolver = function(...) {
+    evaluate <- convolver(...)
+    function(kernel, fields) {
+      fields_used <<- c(fields_used, length(fields))
+      evaluate(kernel, fields)
+    }
+  })
+
+  cost <- smallvis_run(
+    iris10,
+    method = list("tee", repulsion = "fft"),
+    neighbors = get_nn(stats::dist(iris10), k = 7L),
+    perplexity = 2,
+    scale = FALSE,
+    prepare_only = TRUE,
+    verbose = FALSE
+  )$cost_fn
+  grad <- cost_grad(cost, iris10_Y)
+  expect_identical(fields_used, 3L)
+  expect_true(is.finite(cost_point(grad, iris10_Y)$pcost))
+  expect_identical(fields_used, c(3L, 1L))
+})
+
 test_that("new FFT methods validate repulsion controls before graph setup", {
   local_mocked_bindings(get_nn = function(...) stop("neighbor search ran"))
   for (method in c("tee", "jssne", "hlsne", "chsne")) {

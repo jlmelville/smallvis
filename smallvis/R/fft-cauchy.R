@@ -10,6 +10,7 @@ fft_tee <- function(
   grid_interval = 1,
   fft_reuse = NULL
 ) {
+  engine <- fft_settings(fft_backend, grid_interval, n_threads, fft_reuse)
   cauchy_tee_cost(
     perplexity,
     inp_kernel,
@@ -18,7 +19,17 @@ fft_tee <- function(
     eps,
     n_threads,
     nn,
-    fft_settings(fft_backend, grid_interval, n_threads, fft_reuse)
+    engine,
+    repulsive_force = function(Y) {
+      # Fixed lambda needs only the squared Cauchy kernel for the gradient.
+      grid <- fft_sne_grid(Y, grid_interval)
+      if (is.null(grid)) {
+        return(matrix(0, nrow(Y), 2L))
+      }
+      convolve <- fft_grid_convolver(grid, engine$transform, mass_only = FALSE)
+      w <- 1 / (1 + grid$d2)
+      fft_grid_force(grid, convolve(w^2, 1:3))
+    }
   )
 }
 
@@ -30,7 +41,8 @@ cauchy_tee_cost <- function(
   eps,
   n_threads,
   nn,
-  engine
+  engine,
+  repulsive_force = function(Y) engine$sums(Y)$force
 ) {
   validate_tee_lambda(lambda)
   cost <- sparse_sne_cost(
@@ -48,9 +60,9 @@ cauchy_tee_cost <- function(
       -cauchy_edge_loss_cpp(P@i, P@p, P@x, Y, 0, n_threads) - lambda * Z
     },
     gradient = function(P, Y, alpha) {
-      sums <- engine$sums(Y)
+      repulsion <- repulsive_force(Y)
       sne_sparse_attraction_cpp(P@i, P@p, P@x, Y, n_threads) -
-        lambda * sums$force
+        lambda * repulsion
     }
   )
   use_repulsion_cost(cost, engine)
