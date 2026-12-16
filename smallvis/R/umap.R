@@ -312,6 +312,32 @@ smooth_knn_distances <-
     validate_skd_k(k, n)
     # k controls a continuous target; only the neighbor count is rounded down.
     n_neighbors <- floor(k) - 1L
+    # sne_init() validates supplied neighbors before this point. Only the
+    # standard sparse bisection has a native implementation.
+    if (
+      sparse &&
+        !newton &&
+        !is.null(neighbors) &&
+        is.integer(neighbors$idx) &&
+        is.double(neighbors$dist) &&
+        n_iter == 64 &&
+        local_connectivity == 1 &&
+        bandwidth == 1 &&
+        tol == 1e-5 &&
+        min_k_dist_scale == 1e-3 &&
+        cardinality == log2(k)
+    ) {
+      rows <- skd_rows_cpp(
+        neighbors$idx,
+        neighbors$dist,
+        n_neighbors,
+        cardinality,
+        max(1L, n_threads)
+      )
+      if (!is.null(rows)) {
+        return(skd_result(rows$weight, rows$sigma, rows$rho, verbose, rows$idx))
+      }
+    }
     if (is.null(neighbors)) {
       neighbors <- get_nn(
         X,
@@ -409,20 +435,25 @@ smooth_knn_distances <-
       prow[nn_dist[i, ] - rho[i] <= 0] <- 1
       P[i, if (sparse) seq_len(n_neighbors) else nn_idx[i, ]] <- prow[-1L]
     }
-    if (sparse) {
-      P <- Matrix::sparseMatrix(
-        i = rep(seq_len(n), times = n_neighbors),
-        j = as.vector(nn_idx),
-        x = as.vector(P),
-        dims = c(n, n)
-      )
-    }
-
-    if (verbose) {
-      summarize(sigma, "sigma summary", verbose = verbose)
-    }
-    list(sigma = sigma, rho = rho, P = P)
+    skd_result(P, sigma, rho, verbose, if (sparse) nn_idx)
   }
+
+# For sparse output each row of P contains only the selected weights.
+skd_result <- function(P, sigma, rho, verbose, idx = NULL) {
+  if (!is.null(idx)) {
+    n <- nrow(idx)
+    P <- Matrix::sparseMatrix(
+      i = rep(seq_len(n), times = ncol(idx)),
+      j = as.vector(idx),
+      x = as.vector(P),
+      dims = c(n, n)
+    )
+  }
+  if (verbose) {
+    summarize(sigma, "sigma summary", verbose = verbose)
+  }
+  list(sigma = sigma, rho = rho, P = P)
+}
 
 validate_skd_k <- function(k, n) {
   if (!is.numeric(k) || length(k) != 1L || !is.finite(k) || k < 2 || k > n) {

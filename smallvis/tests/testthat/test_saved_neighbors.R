@@ -4,6 +4,35 @@ saved_neighbors_fixture <- function() {
   list(X = X, D = D, graph = get_nn(D, k = 10L))
 }
 
+test_that("saved neighbors reproduce the ibUMAP graph and embedding", {
+  x <- c(0, 0, 1, 2, 4, 7, 9, 12, 16)
+  D <- stats::dist(cbind(x, x %% 3))
+  neighbors <- get_nn(D, k = 7L)
+  fit <- function(...) {
+    smallvis(
+      D,
+      method = list("ibumap", repulsion = "exact"),
+      perplexity = 5.5,
+      Y_init = cbind(sin(seq_along(x)), cos(seq_along(x))),
+      max_iter = 4,
+      ret_extra = "P",
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ...
+    )
+  }
+  ref <- fit(nn = "exact")
+  # Keep the coincident point even when self is displaced or omitted.
+  for (cols in list(c(2:3, 1, 4:7), 2:7)) {
+    saved <- lapply(neighbors, function(z) z[, cols])
+    for (workers in c(0L, 2L)) {
+      result <- fit(neighbors = saved, n_threads = workers)
+      expect_identical(result$P, ref$P)
+      expect_equal(result$Y, ref$Y, tolerance = 1e-12)
+    }
+  }
+})
+
 test_that("dense and Barnes-Hut methods can use the supplied graph without search", {
   fixture <- saved_neighbors_fixture()
   Y <- cbind(sin(seq_len(24)), cos(seq_len(24))) / 3

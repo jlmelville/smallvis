@@ -173,3 +173,7 @@ find_beta_cpp <- function(X, perplexity = 15, tol = 1e-5, max_tries = 50L, n_thr
     .Call(`_smallvis_find_beta_cpp`, X, perplexity, tol, max_tries, n_threads, shift_rows, newton)
 }
 
+skd_rows_cpp <- function(ids, dist, width, target, n_threads) {
+    .Call(`_smallvis_skd_rows_cpp`, ids, dist, width, target, n_threads)
+}
+

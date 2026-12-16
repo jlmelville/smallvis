@@ -414,6 +414,32 @@ test_that("neighbor extraction removes self by identity before truncation", {
   )
 })
 
+test_that("saved sparse rows preserve the smooth kNN scale floors", {
+  # The public fuzzy union hides the directed weights, rho and sigma.
+  X <- matrix(1:6)
+  neighbors <- get_nn(stats::dist(X), k = 4L)
+  calibrate <- function(nn) {
+    smooth_knn_distances(X, k = 4, neighbors = nn, sparse = TRUE, n_threads = 2)
+  }
+  neighbors$dist[1, ] <- c(0, 2, 2, 2)
+  tied <- calibrate(neighbors)
+  expect_equal(tied$rho[1], 2)
+  expect_equal(tied$sigma[1], 0.001 * mean(neighbors$dist[1, ]))
+
+  # A row of coincident neighbors needs the mean across all selected rows.
+  neighbors$dist[1, ] <- 0
+  zero <- calibrate(neighbors)
+  expect_equal(zero$rho[1], 0)
+  expect_equal(zero$sigma[1], 0.001 * mean(neighbors$dist))
+  expect_equal(as.matrix(zero$P)[1, ], c(0, 1, 1, 1, 0, 0))
+
+  # Finite distances can have a finite mean even when their sum overflows.
+  neighbors$dist[1, ] <- c(0, 1e308, 1e308, 1.1e308)
+  large <- calibrate(neighbors)
+  expect_equal(large$sigma[1], 0.001 * mean(neighbors$dist[1, ]))
+  expect_gt(large$P[1, 4], 0)
+})
+
 test_that("fractional UMAP k retains its continuous cardinality target", {
   X <- cbind(sin(1:12), cos(1:12))
   for (input in list(X, stats::dist(X))) {

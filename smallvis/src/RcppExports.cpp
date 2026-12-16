@@ -723,6 +723,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// skd_rows_cpp
+SEXP skd_rows_cpp(const Rcpp::IntegerMatrix& ids, const Rcpp::NumericMatrix& dist, int width, double target, int n_threads);
+RcppExport SEXP _smallvis_skd_rows_cpp(SEXP idsSEXP, SEXP distSEXP, SEXP widthSEXP, SEXP targetSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type ids(idsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type dist(distSEXP);
+    Rcpp::traits::input_parameter< int >::type width(widthSEXP);
+    Rcpp::traits::input_parameter< double >::type target(targetSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(skd_rows_cpp(ids, dist, width, target, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_bh_mixed_kl_cpp", (DL_FUNC) &_smallvis_bh_mixed_kl_cpp, 13},
@@ -768,6 +782,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 9},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 9},
     {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 7},
+    {"_smallvis_skd_rows_cpp", (DL_FUNC) &_smallvis_skd_rows_cpp, 5},
     {NULL, NULL, 0}
 };
 
