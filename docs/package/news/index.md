@@ -2,6 +2,9 @@
 
 ## smallvis 0.0.2.9001
 
+- Sparse UMAP and ibUMAP fits with supplied `neighbors` now use
+  `n_threads` to speed up the default smooth k-neighbor calibration.
+
 - FFT t-EE skips an unnecessary convolution when computing gradients. It
   still evaluates the full repulsive mass when reporting the cost.
 
