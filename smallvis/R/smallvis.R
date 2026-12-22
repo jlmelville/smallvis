@@ -303,8 +303,11 @@
 #'   shortest paths in \code{"gmmds"}, Barnes-Hut forces, and FFT sparse
 #'   edge calculations.
 #' @param use_cpp If \code{TRUE} use multi-threaded C++ code for some
-#'   calculations. Default is \code{FALSE}. This won't speed up all steps and
-#'   you will want to use this in conjunction with \code{n_threads}. The
+#'   calculations. Default is \code{FALSE}. For coordinate inputs this includes
+#'   dense Gaussian calibration at each multiscale or IDP perplexity. Use
+#'   \code{n_threads} to parallelize rows. IDP compares candidates in order
+#'   and rechecks close scores in R. Calibration also uses R for \code{dist}
+#'   inputs or when raw weights risk underflow without row normalization. The
 #'   specialized gradient and Student-weight kernels require two output
 #'   dimensions. Other dimensions use the general R calculations for those
 #'   steps.
@@ -460,8 +463,10 @@
 #' \code{P}).
 #' \item{\code{beta}} Gaussian kernel precisions. For the bandwidth
 #' \eqn{\sigma} reported during calibration, \eqn{\beta = 1 / \sigma^2}.
-#' \item{\code{dint}} Intrinsic dimensionalities associated with the input
-#' affinities. Only available if the gaussian kernel was used.
+#' \item{\code{dint}} Per-observation intrinsic dimensionalities for dense
+#' Gaussian calibration, including with \code{use_cpp = TRUE}. IDP returns
+#' estimates for the selected perplexity. Rows that needed fallback
+#' affinities have dimension zero. Multiscale mixtures omit this field.
 #' \item{\code{adegin}} In-degree (column sums) from the un-normalized,
 #' un-symmetrized affinity matrix.
 #' \item{\code{adegout}} Out-degree (row sums) from the un-normalized,

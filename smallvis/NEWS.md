@@ -1,5 +1,14 @@
 # smallvis 0.0.2.9001
 
+* `use_cpp = TRUE` now accelerates dense Gaussian calibration for multiscale
+  and intrinsic dimensionality perplexities on coordinate inputs. Native
+  calibration also supports `ret_extra = "dint"` for a single perplexity
+  or the perplexity selected by IDP.
+
+* Failed dense native Gaussian calibrations now split a total weight of one
+  among the selected neighbors, matching R. This can change raw affinities
+  and fits that skip row normalization.
+
 * `gmmds` computes shortest paths with Dijkstra's algorithm and can process
   multiple starting points in parallel with `n_threads`. Long paths that were
   previously treated as disconnected now retain their geodesic distances.

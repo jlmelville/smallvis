@@ -718,8 +718,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // find_beta_cpp
-List find_beta_cpp(const NumericMatrix& X, double perplexity, double tol, int max_tries, std::size_t n_threads, bool shift_rows, bool newton);
-RcppExport SEXP _smallvis_find_beta_cpp(SEXP XSEXP, SEXP perplexitySEXP, SEXP tolSEXP, SEXP max_triesSEXP, SEXP n_threadsSEXP, SEXP shift_rowsSEXP, SEXP newtonSEXP) {
+List find_beta_cpp(const NumericMatrix& X, double perplexity, double tol, int max_tries, std::size_t n_threads, bool shift_rows, bool newton, bool return_dint);
+RcppExport SEXP _smallvis_find_beta_cpp(SEXP XSEXP, SEXP perplexitySEXP, SEXP tolSEXP, SEXP max_triesSEXP, SEXP n_threadsSEXP, SEXP shift_rowsSEXP, SEXP newtonSEXP, SEXP return_dintSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -730,7 +730,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::size_t >::type n_threads(n_threadsSEXP);
     Rcpp::traits::input_parameter< bool >::type shift_rows(shift_rowsSEXP);
     Rcpp::traits::input_parameter< bool >::type newton(newtonSEXP);
-    rcpp_result_gen = Rcpp::wrap(find_beta_cpp(X, perplexity, tol, max_tries, n_threads, shift_rows, newton));
+    Rcpp::traits::input_parameter< bool >::type return_dint(return_dintSEXP);
+    rcpp_result_gen = Rcpp::wrap(find_beta_cpp(X, perplexity, tol, max_tries, n_threads, shift_rows, newton, return_dint));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -793,7 +794,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
     {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 9},
     {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 9},
-    {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 7},
+    {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 8},
     {"_smallvis_skd_rows_cpp", (DL_FUNC) &_smallvis_skd_rows_cpp, 5},
     {NULL, NULL, 0}
 };

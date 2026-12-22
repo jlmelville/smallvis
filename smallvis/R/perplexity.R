@@ -96,7 +96,9 @@ sne_init <- function(
       tol = 1e-5,
       verbose = verbose,
       newton = newton,
-      shift_rows = shift_rows
+      shift_rows = shift_rows,
+      use_cpp = use_cpp,
+      n_threads = n_threads
     )
     P <- x2ares$W
     ret_extra <- unique(c(ret_extra, "idp"))
@@ -114,7 +116,9 @@ sne_init <- function(
       row_normalize = row_normalize,
       normalize = normalize,
       newton = newton,
-      verbose = verbose
+      verbose = verbose,
+      use_cpp = use_cpp,
+      n_threads = n_threads
     )
     cost$P <- mspres$P
     if (return_fallback_rows) {
@@ -194,6 +198,7 @@ sne_init <- function(
         newton = newton,
         shift_rows = shift_rows
       )
+      warn_calibration_failures(x2ares$bad_perp, verbose)
       P <- x2ares$P
       x2ares$W <- P
       if (sparse) {
@@ -206,51 +211,21 @@ sne_init <- function(
         )
       }
     } else {
-      if (
-        use_cpp &&
-          !methods::is(X, "dist") &&
-          length(perplexity) == 1 &&
-          kernel == "gaussian"
-      ) {
-        tsmessage(
-          verbose,
-          "Commencing calibration for perplexity = ",
-          format_perps(perplexity),
-          " n_threads = ",
-          n_threads
-        )
-        x2ares <- find_beta_cpp(
-          X,
-          perplexity,
-          tol = 1e-5,
-          n_threads = n_threads,
-          newton = newton,
-          shift_rows = shift_rows
-        )
-        P <- x2ares$W
-      } else {
-        tsmessage(
-          verbose,
-          "Commencing calibration for perplexity = ",
-          format_perps(perplexity)
-        )
-        x2ares <- x2aff(
-          X,
-          perplexity,
-          tol = 1e-5,
-          kernel = kernel,
-          verbose = verbose,
-          newton = newton,
-          shift_rows = shift_rows
-        )
-        P <- x2ares$W
-      }
+      x2ares <- x2aff(
+        X,
+        perplexity,
+        kernel = kernel,
+        verbose = verbose,
+        newton = newton,
+        shift_rows = shift_rows,
+        use_cpp = use_cpp,
+        n_threads = n_threads,
+        return_dint = "dint" %in% tolower(ret_extra)
+      )
+      P <- x2ares$W
     }
   }
 
-  if (!is.null(x2ares$bad_perp) && x2ares$bad_perp > 0) {
-    warning(x2ares$bad_perp, " perplexity calibrations failed")
-  }
   if (return_fallback_rows) {
     cost$perplexity_fallback_rows <- x2ares$fallback_rows
   }
@@ -322,7 +297,7 @@ sne_init <- function(
 
 # Calculates the input affinities from X, such that each normalized row of the
 # affinity matrix has the specified perplexity (within the supplied tolerance).
-# Returns affinities, beta values, intrinsic dimensionalities and fallback rows.
+# Returns affinities, precisions, optional dimensions and fallback rows.
 # NB set default kernel to "exp" to get results closer to the tsne package.
 # This differs from the procedure in the t-SNE paper by exponentially weighting
 # the distances, rather than the squared distances.
@@ -334,9 +309,57 @@ x2aff <- function(
   verbose = FALSE,
   guesses = NULL,
   shift_rows = FALSE,
-  newton = FALSE
+  newton = FALSE,
+  use_cpp = FALSE,
+  n_threads = 0,
+  return_dint = TRUE
 ) {
   kernel <- match.arg(tolower(kernel), c("gaussian", "exp"))
+  native <- use_cpp &&
+    kernel == "gaussian" &&
+    length(perplexity) == 1 &&
+    is.null(guesses) &&
+    !methods::is(X, "dist")
+  tsmessage(
+    verbose,
+    "Commencing calibration for perplexity = ",
+    format_perps(perplexity),
+    if (native) paste0(" n_threads = ", n_threads)
+  )
+  if (native) {
+    res <- find_beta_cpp(
+      X,
+      perplexity,
+      tol = tol,
+      n_threads = n_threads,
+      newton = newton,
+      shift_rows = shift_rows,
+      return_dint = return_dint
+    )
+  }
+  # When the initial precision can change which raw rows underflow, use
+  # the original sequence of starting values before reporting fallbacks.
+  if (!native || isTRUE(res$raw_underflow)) {
+    res <- x2aff_r(X, perplexity, tol, kernel, guesses, shift_rows, newton)
+  }
+  warn_calibration_failures(length(res$fallback_rows), verbose)
+  if (verbose) {
+    summarize(sqrt(1 / res$beta), "sigma summary", verbose = verbose)
+    if (!is.null(res$dint)) {
+      summarize(res$dint, "Dint", verbose = verbose)
+    }
+  }
+  res
+}
+
+warn_calibration_failures <- function(count, verbose) {
+  if (count > 0) {
+    tsmessage(verbose, "Warning: ", count, " perplexity calibrations failed!")
+    warning(count, " perplexity calibrations failed")
+  }
+}
+
+x2aff_r <- function(X, perplexity, tol, kernel, guesses, shift_rows, newton) {
   x_is_dist <- methods::is(X, "dist")
   if (x_is_dist) {
     D <- X
@@ -467,30 +490,12 @@ x2aff <- function(
       }
     }
   }
-  sigma <- sqrt(1 / beta)
-  fallback_rows <- which(used_fallback)
-  bad_perp <- length(fallback_rows)
-
-  if (bad_perp > 0) {
-    tsmessage(
-      verbose,
-      "Warning: ",
-      bad_perp,
-      " perplexity calibrations failed!"
-    )
-    warning(bad_perp, " perplexity calibrations failed")
-  }
-
-  if (verbose) {
-    summarize(sigma, "sigma summary", verbose = verbose)
-    summarize(intd, "Dint", verbose = verbose)
-  }
   list(
     W = W,
     beta = beta,
     dint = intd,
     row_scale = row_scale,
-    fallback_rows = fallback_rows
+    fallback_rows = which(used_fallback)
   )
 }
 
@@ -756,7 +761,9 @@ msp <- function(
   normalize = TRUE,
   verbose = FALSE,
   guesses = NULL,
-  newton = FALSE
+  newton = FALSE,
+  use_cpp = FALSE,
+  n_threads = 0
 ) {
   if (methods::is(X, "dist")) {
     n <- attr(X, "Size")
@@ -780,20 +787,17 @@ msp <- function(
   used_fallback <- logical(n)
   shift_rows <- shift_affinity_rows(row_normalize, symmetrize)
   for (perplexity in perplexities) {
-    tsmessage(
-      verbose,
-      "Commencing calibration for perplexity = ",
-      format_perps(perplexity)
-    )
     x2a_res <- x2aff(
       X = X,
       perplexity = perplexity,
       tol = tol,
-      kernel = "gauss",
       verbose = verbose,
       guesses = guesses,
       newton = newton,
-      shift_rows = shift_rows
+      shift_rows = shift_rows,
+      use_cpp = use_cpp,
+      n_threads = n_threads,
+      return_dint = verbose
     )
     used_fallback[x2a_res$fallback_rows] <- TRUE
     P <- x2a_res$W
@@ -837,7 +841,9 @@ idp <- function(
   verbose = FALSE,
   guesses = NULL,
   shift_rows = FALSE,
-  newton = FALSE
+  newton = FALSE,
+  use_cpp = FALSE,
+  n_threads = 0
 ) {
   if (methods::is(X, "dist")) {
     n <- attr(X, "Size")
@@ -861,29 +867,34 @@ idp <- function(
   idp <- 0
   idp_res <- NULL
   for (perplexity in perplexities) {
-    tsmessage(
-      verbose,
-      "Commencing calibration for perplexity = ",
-      format_perps(perplexity)
-    )
     x2a_res <- x2aff(
       X = X,
       perplexity = perplexity,
       tol = tol,
-      kernel = "gauss",
       verbose = verbose,
       guesses = guesses,
       newton = newton,
-      shift_rows = shift_rows
+      shift_rows = shift_rows,
+      use_cpp = use_cpp,
+      n_threads = n_threads,
+      return_dint = TRUE
     )
     corr_dim <- mean(x2a_res$dint)
-    if (corr_dim <= corr_dim_max) {
-      break
-    } else {
-      corr_dim_max <- corr_dim
-      idp <- perplexity
-      idp_res <- x2a_res
+    improved <- corr_dim > corr_dim_max
+    # Independent starting precisions can reverse a close comparison.
+    # Resolve just that pair with the R search, without repeating warnings.
+    if (use_cpp && perplexity != idp && abs(corr_dim - corr_dim_max) <= tol) {
+      score <- function(p) {
+        mean(x2aff_r(X, p, tol, "gaussian", guesses, shift_rows, newton)$dint)
+      }
+      improved <- score(idp) < score(perplexity)
     }
+    if (!improved) {
+      break
+    }
+    corr_dim_max <- corr_dim
+    idp <- perplexity
+    idp_res <- x2a_res
   }
   if (idp <= 0) {
     stop("Unable to find an IDP: all correlation dimensions were -ve")

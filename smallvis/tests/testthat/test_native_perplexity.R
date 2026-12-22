@@ -139,16 +139,29 @@ test_that("perplexity diagnostics identify the input rows that fell back", {
   }
   for (use_cpp in c(FALSE, TRUE)) {
     expect_warning(
-      fit <- run(use_cpp = use_cpp),
+      fit <- run(use_cpp = use_cpp, ret_extra = c(field, "V", "dint")),
       "^4 perplexity calibrations failed$"
     )
     expect_identical(fit[[field]], expected)
+    expect_equal(rowSums(fit$V)[expected], rep(1, 4))
+    expect_equal(fit$dint[expected], rep(0, 4))
     expect_warning(
       fit <- run(use_cpp = use_cpp, calibration = "newton"),
       "^4 perplexity calibrations failed$"
     )
     expect_identical(fit[[field]], expected)
     expect_warning(fit <- run(4, use_cpp = use_cpp), NA)
+    expect_identical(fit[[field]], integer())
+    expect_warning(
+      fit <- run(list("multiscale", c(2, 4)), use_cpp = use_cpp),
+      "^4 perplexity calibrations failed$"
+    )
+    expect_identical(fit[[field]], expected)
+    expect_warning(
+      fit <- run(list("idp", c(4, 2)), use_cpp = use_cpp),
+      "^4 perplexity calibrations failed$"
+    )
+    expect_equal(fit$perplexity, 4)
     expect_identical(fit[[field]], integer())
   }
 
@@ -166,18 +179,6 @@ test_that("perplexity diagnostics identify the input rows that fell back", {
     expect_identical(fit[[field]], expected)
   }
   expect_s4_class(fit$P, "dgCMatrix")
-
-  expect_warning(
-    fit <- run(list("multiscale", c(2, 4))),
-    "^4 perplexity calibrations failed$"
-  )
-  expect_identical(fit[[field]], expected)
-  expect_warning(
-    fit <- run(list("idp", c(4, 2))),
-    "^4 perplexity calibrations failed$"
-  )
-  expect_equal(fit$perplexity, 4)
-  expect_identical(fit[[field]], integer())
 
   expect_false(field %in% names(run(4, ret_extra = TRUE)))
   expect_false(field %in% names(run(inp_kernel = "knn")))
@@ -290,7 +291,7 @@ test_that("Gaussian calibration preserves probabilities when raw weights underfl
       Y_init = Y,
       scale = FALSE,
       max_iter = 0,
-      ret_extra = c("P", "V", "adegin", "adegout"),
+      ret_extra = c("P", "V", "adegin", "adegout", "dint"),
       epoch_callback = FALSE,
       verbose = FALSE
     )
@@ -299,6 +300,7 @@ test_that("Gaussian calibration preserves probabilities when raw weights underfl
     expect_warning(res <- run(use_cpp = native), NA)
     expect_lt(max(abs(res$P - dense_P)), 2e-7)
     expect_equal(res$V, matrix(0, n, n))
+    expect_true(all(is.finite(res$dint) & res$dint > 0))
     expect_equal(res$adegin, rep(0, n))
     expect_equal(res$adegout, rep(0, n))
     expect_warning(res <- run(use_cpp = native, calibration = "newton"), NA)
@@ -378,4 +380,123 @@ test_that("fixed bandwidths retain their own parameter domain", {
   )
   expect_true(all(is.finite(res$P)))
   expect_equal(sum(res$P), 1)
+})
+
+test_that("native Gaussian dimensions use the calibrated distribution", {
+  X <- matrix(sin(seq_len(144)^2), 24, 6)
+  run <- function(extra, ...) {
+    smallvis(
+      X,
+      scale = FALSE,
+      perplexity = 5,
+      Y_init = matrix(0, 24, 2),
+      max_iter = 0,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ret_extra = extra,
+      ...
+    )
+  }
+  dims <- run("dint", use_cpp = TRUE)$dint
+  expect_length(dims, nrow(X))
+  expect_equal(dims, run("dint")$dint, tolerance = 1e-4)
+  for (normalize in c(TRUE, FALSE)) {
+    args <- list("tsne", row_normalize = normalize)
+    plain <- run(c("P", "V"), method = args, use_cpp = TRUE)
+    fit <- run(
+      c("P", "V", "dint"),
+      method = args,
+      use_cpp = TRUE,
+      n_threads = 2
+    )
+    expect_identical(fit$P, plain$P)
+    expect_identical(fit$V, plain$V)
+    expect_identical(fit$dint, dims)
+    # For Gaussian affinities, the dimension is twice Var(log p).
+    p <- fit$V / rowSums(fit$V)
+    logp <- log(p + .Machine$double.eps)
+    expected <- 2 * rowSums(p * (logp - rowSums(p * logp))^2)
+    expect_equal(fit$dint, expected, tolerance = 1e-10)
+  }
+})
+
+test_that("native multiscale averages each calibrated matrix in order", {
+  X <- matrix(sin(seq_len(144)^2), 24, 6)
+  for (solver in c("bisection", "newton")) {
+    run <- function(p, native = TRUE) {
+      smallvis(
+        X,
+        perplexity = p,
+        scale = FALSE,
+        calibration = solver,
+        use_cpp = native,
+        n_threads = 2,
+        Y_init = matrix(0, 24, 2),
+        max_iter = 0,
+        epoch_callback = FALSE,
+        verbose = FALSE,
+        ret_extra = c("P", "dint")
+      )
+    }
+    one <- run(4)$P
+    expect_identical(run(list("multiscale", 4))$P, one)
+    mixture <- list("multiscale", c(4, 7))
+    fit <- run(mixture)
+    expect_identical(fit$P, (one + run(7)$P) / 2)
+    expect_equal(fit$P, run(mixture, FALSE)$P, tolerance = 1e-4)
+    expect_null(fit$dint)
+  }
+})
+
+test_that("native IDP returns the winning calibration and stops on a tie", {
+  X <- matrix(sin(seq_len(144)^2), 24, 6)
+  run <- function(p, native = TRUE, solver = "newton") {
+    smallvis(
+      X,
+      perplexity = p,
+      calibration = solver,
+      use_cpp = native,
+      n_threads = 2,
+      scale = FALSE,
+      Y_init = matrix(0, 24, 2),
+      max_iter = 0,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ret_extra = c("P", "beta", "dint")
+    )
+  }
+  candidates <- list("idp", c(3, 3, 6))
+  winner <- run(3)
+  expect_gt(mean(run(6)$dint), mean(winner$dint))
+  fit <- run(candidates)
+  expect_equal(fit$perplexity, 3)
+  expect_identical(fit$P, winner$P)
+  expect_identical(fit$dint, winner$dint)
+  expect_identical(fit$beta, winner$beta)
+  search <- list("idp", c(3, 6, 12, 20))
+  native <- run(search)
+  reference <- run(search, FALSE)
+  expect_equal(native$perplexity, reference$perplexity)
+  expect_equal(native$dint, reference$dint, tolerance = 1e-4)
+
+  # Independent starting precisions reverse this close bisection comparison.
+  close <- list("idp", c(6, 6.00001, 12))
+  expect_identical(
+    run(close, solver = "bisection")$perplexity,
+    run(close, FALSE, "bisection")$perplexity
+  )
+})
+
+test_that("unshifted multiscale preserves raw weights near underflow", {
+  # Row 5 has four equally near points. The R warm start takes one more
+  # doubling than the independent native search and the raw weights vanish.
+  X <- matrix(c(0, 0, 0, 0, 1, 2.014, 4, 8, 16, 32), ncol = 1)
+  run <- function(native) {
+    msp(X, c(2, 4), row_normalize = FALSE, use_cpp = native, n_threads = 2)
+  }
+  reference <- suppressWarnings(run(FALSE))
+  native <- suppressWarnings(run(TRUE))
+  expect_true(5L %in% reference$fallback_rows)
+  expect_identical(native$fallback_rows, reference$fallback_rows)
+  expect_equal(native$P, reference$P, tolerance = 1e-4)
 })

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <vector>
 
 #include <Rcpp.h>
@@ -48,7 +49,7 @@ double shifted_entropy(const double *distances, std::size_t size,
 bool calibrate_row(const double *distances, std::size_t size, std::size_t self,
                    double nearest, double logU, double tol, int max_tries,
                    double &beta, double *row_scale, double *weights,
-                   bool newton) {
+                   bool newton, double *dint = nullptr) {
   double lower = 0.0;
   double upper = std::numeric_limits<double>::infinity();
   const auto entropy = newton ? shifted_entropy<true> : shifted_entropy<false>;
@@ -88,9 +89,28 @@ bool calibrate_row(const double *distances, std::size_t size, std::size_t self,
   if (row_scale != nullptr) {
     *row_scale = raw_scale;
   }
-  const double offset = row_scale == nullptr ? 0.0 : nearest;
+  // intd_x2aff() uses the shifted distribution, even when the caller
+  // needs raw weights. The latter can underflow for individual neighbors.
+  const double offset = row_scale || dint ? nearest : 0.0;
   for (std::size_t j = 0; j < size; ++j) {
     weights[j] = j == self ? 0.0 : std::exp(-beta * (distances[j] - offset));
+  }
+  if (dint) {
+    const double total = std::accumulate(weights, weights + size, 0.0);
+    const double H = diff + logU;
+    double sum = 0.0;
+    for (std::size_t j = 0; j < size; ++j) {
+      if (j == self) {
+        continue;
+      }
+      const double p = weights[j] / total;
+      sum += (distances[j] - nearest) * p *
+             (std::log(p + std::numeric_limits<double>::epsilon()) + H);
+      if (!row_scale) {
+        weights[j] = std::exp(-beta * distances[j]);
+      }
+    }
+    *dint = -2 * beta * sum;
   }
   return true;
 }
@@ -135,7 +155,8 @@ void find_beta_knn(std::vector<double> &knn_distances, std::size_t k,
 void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
                double perplexity, double logU, double tol, int max_tries,
                double *W, std::vector<double> &beta, double *row_scale,
-               std::vector<unsigned char> &used_fallback, std::size_t start_row,
+               double *dint, std::vector<unsigned char> &used_fallback,
+               std::vector<unsigned char> &raw_underflow, std::size_t start_row,
                std::size_t end_row, bool newton) {
 
   // Trials use contiguous per-worker storage. Scatter each completed row into
@@ -167,7 +188,7 @@ void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
     beta[i] = sum_d2i == 0.0 ? 0.0 : (0.5 * perplexity * n) / sum_d2i;
     if (!calibrate_row(D2i.data(), n, i, nearest, logU, tol, max_tries, beta[i],
                        row_scale == nullptr ? nullptr : row_scale + i,
-                       Wi.data(), newton)) {
+                       Wi.data(), newton, dint ? dint + i : nullptr)) {
       used_fallback[i] = 1;
       std::fill(Wi.begin(), Wi.end(), 0.0);
       std::vector<std::size_t> knn_idx;
@@ -184,8 +205,13 @@ void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
                           return D2i[a] == D2i[b] ? a < b : D2i[a] < D2i[b];
                         });
       for (std::size_t k = 0; k < n_neighbors; ++k) {
-        Wi[knn_idx[k]] = 1.0;
+        Wi[knn_idx[k]] = 1.0 / n_neighbors;
       }
+    }
+    // The R search starts from the preceding row's beta. Near a flat
+    // entropy target one extra doubling can erase the largest raw weight.
+    if (!row_scale) {
+      raw_underflow[i] = std::exp(-2 * (beta[i] * nearest)) == 0.0;
     }
     for (std::size_t j = 0; j < n; ++j) {
       W[i + j * n] = Wi[j];
@@ -258,7 +284,7 @@ List find_beta_knn_cpp(const NumericMatrix &knn_distances,
 List find_beta_cpp(const NumericMatrix &X, double perplexity = 15,
                    double tol = 1e-5, int max_tries = 50,
                    std::size_t n_threads = 1, bool shift_rows = false,
-                   bool newton = false) {
+                   bool newton = false, bool return_dint = false) {
 
   std::size_t n = X.nrow();
   std::size_t d = X.ncol();
@@ -274,19 +300,33 @@ List find_beta_cpp(const NumericMatrix &X, double perplexity = 15,
 
   NumericMatrix W(n, n);
   double *W_data = W.begin();
+  // Rows that fall back have dimension zero, as in the R implementation.
+  std::vector<double> dint(return_dint ? n : 0, 0.0);
+  double *dimensions = return_dint ? dint.data() : nullptr;
+  std::vector<unsigned char> raw_underflow(shift_rows ? 0 : n, 0);
   std::vector<double> beta(n, 0.0);
   std::vector<double> row_scale(shift_rows ? n : 0, 1.0);
   double *scale = shift_rows ? row_scale.data() : nullptr;
   std::vector<unsigned char> used_fallback(n, 0);
   auto worker = [&](std::size_t start, std::size_t end, std::size_t) {
     find_beta(X_vec, n, d, perplexity, logU, tol, max_tries, W_data, beta,
-              scale, used_fallback, start, end, newton);
+              scale, dimensions, used_fallback, raw_underflow, start, end,
+              newton);
   };
   smallvis::parallel_for(n, n_threads, worker);
   const auto rows = fallback_rows(used_fallback);
   const auto bad_perp = static_cast<int>(rows.size());
 
-  return List::create(
+  List result = List::create(
       Named("W") = W, Named("beta") = beta, Named("bad_perp") = bad_perp,
       Named("fallback_rows") = rows, Named("row_scale") = row_scale);
+  if (!shift_rows) {
+    result["raw_underflow"] =
+        std::find(raw_underflow.begin(), raw_underflow.end(), 1) !=
+        raw_underflow.end();
+  }
+  if (return_dint) {
+    result["dint"] = dint;
+  }
+  return result;
 }
