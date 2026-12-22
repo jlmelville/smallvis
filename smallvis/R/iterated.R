@@ -347,13 +347,18 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
 }
 
 # Match positional and named arguments against the public API before adding
-# private runner controls. Resolve verbose for wrapper messages and leave
-# dependent defaults such as epoch and stop_lying_iter for each actual run.
+# private runner controls. Share the plotter across repeats and steps, but
+# leave dependent defaults such as epoch and stop_lying_iter for each run.
 match_smallvis_args <- function(args) {
   call <- as.call(c(list(quote(smallvis)), args))
   matched <- as.list(match.call(definition = smallvis, call = call))[-1]
-  if (!"verbose" %in% names(matched)) {
-    matched$verbose <- formals(smallvis)$verbose
+  for (arg in c("verbose", "epoch_callback")) {
+    if (!arg %in% names(matched)) {
+      matched[[arg]] <- formals(smallvis)[[arg]]
+    }
+  }
+  if (isTRUE(matched$epoch_callback)) {
+    matched$epoch_callback <- make_smallvis_cb(matched$X)
   }
   matched
 }

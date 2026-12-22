@@ -1,4 +1,4 @@
-test_that("the default callback plots with the public vizier interface", {
+test_that("default plots work for data frames, matrices and distances", {
   plot_file <- tempfile(fileext = ".pdf")
   grDevices::pdf(plot_file)
   on.exit(
@@ -22,6 +22,38 @@ test_that("the default callback plots with the public vizier interface", {
 
     expect_equal(dim(res), c(10L, 2L), info = class(X)[1])
   }
+})
+
+test_that("only default plots need a plotter, selected once per public call", {
+  # Plot output alone cannot distinguish one selection from one per epoch.
+  selections <- 0L
+  local_mocked_bindings(
+    make_smallvis_cb = function(df) {
+      selections <<- selections + 1L
+      function(Y) NULL
+    }
+  )
+  run <- function(fit, ...) {
+    fit(
+      X = iris10,
+      perplexity = 3,
+      max_iter = 3,
+      epoch = 1,
+      verbose = FALSE,
+      ...
+    )
+  }
+  run(smallvis)
+  expect_identical(selections, 1L)
+  run(smallvis_rep, nrep = 2, epoch_callback = TRUE)
+  expect_identical(selections, 2L)
+  run(smallvis_perpstep, step_iter = 1)
+  expect_identical(selections, 3L)
+
+  run(smallvis, epoch_callback = FALSE)
+  run(smallvis_rep, nrep = 2, epoch_callback = NULL)
+  run(smallvis_perpstep, step_iter = 1, epoch_callback = function(Y) NULL)
+  expect_identical(selections, 3L)
 })
 
 test_that("epoch callbacks receive the requested prefix at initialization", {

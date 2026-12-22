@@ -89,8 +89,11 @@
 #'
 #' @section Visualization callback:
 #'
-#' During the optimization, the vizier package
-#' (\url{https://www.github.com/jlmelville/vizier}) is used for visualization.
+#' With \code{epoch_callback = TRUE}, smallvis plots the coordinates using
+#' \pkg{vizier} if installed and base R graphics otherwise. The plotter is
+#' chosen once per call, including across repeats or perplexity steps.
+#' For \pkg{vizier} plots, run \code{pak::pak("jlmelville/vizier")}.
+#'
 #' A custom \code{epoch_callback} takes one to five arguments. It receives,
 #' in order, the coordinates \code{Y}, iteration number, cost, method object
 #' and optimizer. Only the first argument is required. A trailing \code{...}
@@ -223,7 +226,7 @@
 #'   this case, use the gradient norm to stop early.
 #' @param epoch_callback Function to call after each epoch. See the
 #'   "Visualization callback" section. By default the current set of
-#'   coordinates will be plotted. Set to\code{FALSE} or \code{NULL} to turn
+#'   coordinates will be plotted. Set to \code{FALSE} or \code{NULL} to turn
 #'   this off.
 #' @param epoch After every \code{epoch} number of steps, calculates and
 #'   displays the cost value and calls \code{epoch_callback}, if supplied.
@@ -480,8 +483,7 @@
 #' \dontrun{
 #'
 #' # tsne is the default. verbose = TRUE logs progress to console
-#' # Also automatically uses github vizier package for plotting coordinates
-#' # during optimization
+#' # Plots progress with vizier if installed, or with base R graphics.
 #' tsne_iris <- smallvis(iris, perplexity = 50, verbose = TRUE)
 #'
 #' # Can use a custom epoch_callback for visualization

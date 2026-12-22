@@ -10,8 +10,8 @@ independently. Most methods use quadratic time and memory and suit small dataset
 
 ## Install
 
-The package lives in the `smallvis` subdirectory of the repository. Install it and its dependencies,
-including the GitHub plotting package [vizier](https://github.com/jlmelville/vizier), with:
+The package lives in the `smallvis` subdirectory of the repository. To install it with its required
+dependencies, run
 
 ```r
 install.packages("pak")
@@ -80,8 +80,11 @@ optional matrices that can be expensive to calculate or retain.
 
 ## Plot during optimization
 
-The default `epoch_callback = TRUE` uses `vizier` to plot progress. You can also supply your own
-callback. This example colors points by species and puts the iteration number in the title:
+With `epoch_callback = TRUE`, progress plots use [vizier](https://github.com/jlmelville/vizier)
+if installed and base R graphics otherwise. To add `vizier`, run `pak::pak("jlmelville/vizier")`.
+
+You can also supply your own callback. This example colors points by species and puts the iteration
+number in the title.
 
 ```{r callback, eval=FALSE}
 iris_plot <- function(Y, iter, cost = NULL) {

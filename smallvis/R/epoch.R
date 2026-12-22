@@ -30,17 +30,21 @@ do_callback <- function(cb, Y, iter, cost = NULL, cost_fn = NULL, opt = NULL) {
 
 # Create a callback for visualization
 make_smallvis_cb <- function(df) {
-  plot_data <- if (is.data.frame(df)) df else NULL
+  draw <- if (requireNamespace("vizier", quietly = TRUE)) {
+    embed_plot <- vizier::embed_plot
+    plot_data <- if (is.data.frame(df)) df else NULL
+    function(Y, title) {
+      embed_plot(Y, plot_data, title = title, color_scheme = grDevices::rainbow)
+    }
+  } else {
+    function(Y, title) graphics::plot(Y, main = title, pch = 20)
+  }
+
   function(Y, iter, cost = NULL) {
     title <- paste0("iter: ", iter)
     if (!(is.null(cost) || is.na(cost))) {
       title <- paste0(title, " cost = ", formatC(cost))
     }
-    vizier::embed_plot(
-      Y,
-      plot_data,
-      title = title,
-      color_scheme = grDevices::rainbow
-    )
+    draw(Y, title)
   }
 }

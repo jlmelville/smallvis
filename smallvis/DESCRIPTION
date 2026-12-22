@@ -15,14 +15,14 @@ Imports:
     mize (>= 0.2),
     Rcpp,
     Rfast,
-    rnndescent,
-    vizier
+    rnndescent
 Suggests:
     callr,
     fftwtools,
     pkgload,
     RSpectra,
     testthat (>= 3.0.0),
+    vizier,
     zufft (>= 0.1.0)
 Remotes: jlmelville/vizier
 Encoding: UTF-8

@@ -19,8 +19,7 @@ neighbors and the optional zufft package installed, use
 
 ## Install
 
-The R package lives in the `smallvis` subdirectory. Install it and its dependencies, including the
-GitHub package `vizier`, with
+The R package lives in the `smallvis` subdirectory. To install it with its required dependencies, run
 
 ```r
 install.packages("pak")
@@ -28,6 +27,9 @@ pak::pak("jlmelville/smallvis/smallvis")
 ```
 
 Installation from source requires an R-compatible C++ toolchain, such as Rtools on Windows.
+
+By default, progress plots use base R graphics unless [vizier](https://github.com/jlmelville/vizier)
+is installed. To add it, run `pak::pak("jlmelville/vizier")`.
 
 ## Quick start
 
