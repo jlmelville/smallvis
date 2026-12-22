@@ -1,3 +1,44 @@
+test_that("non-finite inputs and invalid starts fail before the first callback", {
+  initialize <- function(X, ...) {
+    smallvis(
+      X,
+      perplexity = 4,
+      max_iter = 0,
+      epoch_callback = function(Y) stop("callback ran"),
+      verbose = FALSE,
+      ...
+    )
+  }
+  bad <- iris10
+  bad[2, 1] <- Inf
+  expect_error(initialize(bad, pca = TRUE, initial_dims = 2), "Input.*finite")
+  distances <- stats::dist(iris10)
+  distances[1] <- -Inf
+  expect_error(initialize(distances), "Input.*finite")
+  Y <- iris10_Y
+  Y[1, 2] <- NaN
+  expect_error(initialize(iris10, Y_init = Y), "coordinates must be finite")
+  expect_error(
+    initialize(iris10, Y_init = cbind(1:10, 1), Y_init_sdev = 1),
+    "constant"
+  )
+})
+
+test_that("rescaled starts retain coordinates without scaling metadata", {
+  Y <- smallvis(
+    iris10,
+    perplexity = 4,
+    Y_init = iris10_Y,
+    Y_init_sdev = 0.5,
+    max_iter = 0,
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+  expect_equal(apply(Y, 2, stats::sd), c(0.5, 0.5))
+  expect_null(attr(Y, "scaled:center"))
+  expect_null(attr(Y, "scaled:scale"))
+})
+
 test_that("scaling treats matrices and data frames as columns", {
   X <- cbind(a = 1:24, b = cos(1:24), constant = 7)
   expected <- scale(X[, 1:2])

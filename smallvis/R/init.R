@@ -114,7 +114,16 @@ is_spectral_init <- function(init) {
 # Rescale embedding so that the standard deviation is the specified value.
 # Default gives initialization like t-SNE, but not random.
 shrink_coords <- function(X, sdev = 1e-4) {
-  scale(X, scale = apply(X, 2, stats::sd) / sdev)
+  spread <- apply(X, 2, stats::sd)
+  if (any(!is.finite(spread) | spread == 0)) {
+    stop(
+      "Cannot rescale constant or non-finite initial coordinate columns",
+      call. = FALSE
+    )
+  }
+  Y <- scale(X, scale = spread / sdev)
+  attr(Y, "scaled:center") <- attr(Y, "scaled:scale") <- NULL
+  Y
 }
 
 # PCA ---------------------------------------------------------------------

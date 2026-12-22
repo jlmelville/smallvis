@@ -76,14 +76,18 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
 
   varargs$Y_init <- "rand"
   ret <- list()
+  check_objective <- function(objective) {
+    if (!keep_all && is.null(objective)) {
+      stop(
+        "This method has no scalar objective for ranking repeats. Use keep_all = TRUE",
+        call. = FALSE
+      )
+    }
+  }
   prepared <- NULL
   if (!is.function(varargs$method)) {
     prepared <- do.call(smallvis_run, c(varargs, list(prepare_only = TRUE)))
-    if (!keep_all && is.null(prepared$cost_fn$pfn)) {
-      stop(
-        "This method has no scalar objective for ranking repeats. Use keep_all = TRUE"
-      )
-    }
+    check_objective(prepared$cost_fn$pfn)
   }
 
   for (i in 1:nrep) {
@@ -93,6 +97,7 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
     }
     if (is.null(prepared)) {
       res <- do.call(smallvis, varargs)
+      check_objective(res$costs)
     } else {
       res <- do.call(smallvis_run, c(varargs, list(prepared = prepared)))
     }

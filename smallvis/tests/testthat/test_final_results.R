@@ -1,3 +1,88 @@
+test_that("non-finite losses stop before callbacks with the actual learning rate", {
+  seen <- numeric()
+  expect_error(
+    smallvis(
+      iris10,
+      method = "mmds",
+      Y_init = iris10_Y,
+      opt = list("steepd", eta = function(iter) 1e200),
+      epoch = 1,
+      max_iter = 2,
+      epoch_callback = function(Y, iter) seen <<- c(seen, iter),
+      verbose = FALSE
+    ),
+    "mmds.*non-finite cost.*iteration 1.*eta = 1e\\+200"
+  )
+  expect_equal(seen, 0)
+})
+
+test_that("updates without a scalar cost stop between epochs on invalid coordinates", {
+  for (scale_grad in c(FALSE, TRUE)) {
+    expect_error(
+      smallvis(
+        iris10,
+        method = list("umap", negative_sample_rate = 5),
+        perplexity = 4,
+        Y_init = cbind(sin(1:10), cos(1:10)),
+        opt = list("steepd", eta = 1e200, scale_grad = scale_grad),
+        max_iter = 5,
+        epoch = 5,
+        epoch_callback = FALSE,
+        verbose = FALSE
+      ),
+      "umap.*non-finite coordinates.*iteration 2.*smaller eta"
+    )
+  }
+})
+
+test_that("initial and final objective checks distinguish missing and invalid costs", {
+  invalid <- function() {
+    list(pfn = function(cost, Y) {
+      cost$pcost <- NaN
+      cost
+    })
+  }
+  run <- function(method, ...) {
+    smallvis_rep(
+      X = iris10,
+      nrep = 1,
+      method = method,
+      max_iter = 0,
+      epoch_callback = FALSE,
+      ret_extra = TRUE,
+      verbose = FALSE,
+      ...
+    )
+  }
+  for (initial in c(TRUE, FALSE)) {
+    expect_error(
+      run(invalid, iter0_cost = initial),
+      "custom.*non-finite cost.*iteration 0"
+    )
+  }
+  no_cost <- function() list()
+  expect_error(run(no_cost), "no scalar objective")
+  expect_null(run(no_cost, keep_all = TRUE)[[1]]$costs)
+})
+
+test_that("a perfect MDS fit has zero relative cost change", {
+  X <- cbind(-2:2, 0)
+  fit <- smallvis(
+    X,
+    method = "mmds",
+    scale = FALSE,
+    Y_init = X,
+    max_iter = 3,
+    epoch = 1,
+    tol_wait = 0,
+    ret_extra = "termination_reason",
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+  expect_equal(fit$Y, X)
+  expect_identical(fit$termination_reason, "tol")
+})
+
 test_that("termination reason identifies the limit or criterion that ended the fit", {
   X <- matrix(sin(seq_len(96)^2), 24)
   Y <- matrix(0, nrow(X), 2)

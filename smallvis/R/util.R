@@ -98,6 +98,9 @@ lreplace <- function(l, ...) {
 
 # relative tolerance between x and y
 reltol <- function(x, y) {
+  if (x == y) {
+    return(0)
+  }
   abs(x - y) / min(abs(x), abs(y))
 }
 

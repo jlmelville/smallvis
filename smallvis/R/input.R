@@ -1,5 +1,11 @@
 # Input Preprocess --------------------------------------------------------
 
+check_finite_input <- function(X) {
+  if (!all(is.finite(X))) {
+    stop("Input data must be finite. Check for NA, NaN or Inf.", call. = FALSE)
+  }
+}
+
 # Scale X according to various strategies
 scale_input <- function(X, scale, verbose = FALSE) {
   if (is.null(scale)) {
@@ -15,9 +21,7 @@ scale_input <- function(X, scale, verbose = FALSE) {
   scale <- match.arg(tolower(scale), c("none", "scale", "range", "absmax"))
 
   X <- as.matrix(X)
-  if (anyNA(X)) {
-    stop("Input data contains NA: missing data is not allowed")
-  }
+  check_finite_input(X)
   switch(
     scale,
     range = {

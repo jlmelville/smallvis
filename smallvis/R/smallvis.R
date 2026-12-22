@@ -1608,7 +1608,10 @@ smallvis_run <- function(
     }
   }
 
-  if (!is.null(cost_fn$ndim) && any(!is.finite(Y))) {
+  if (!all(is.finite(Y))) {
+    if (is.null(cost_fn$ndim)) {
+      stop("Initial coordinates must be finite", call. = FALSE)
+    }
     if (identical(cost_fn$repulsion, "fft")) {
       stop("FFT coordinates must be finite")
     }
@@ -1630,6 +1633,7 @@ smallvis_run <- function(
     cost_eval_res <- cost_eval(cost_fn, Y)
     cost_fn <- cost_eval_res$cost
     cost <- cost_eval_res$value
+    check_finite_fit(cost, "cost", method, 0)
 
     tsmessage("Iteration #0 error: ", formatC(cost))
 
@@ -1782,6 +1786,7 @@ smallvis_run <- function(
     if (!is_ibumap) {
       Y <- sweep(Y, 2, colMeans(Y))
     }
+    check_finite_fit(Y, "coordinates", method, iter, opt_res$opt$eta)
 
     if ((epoch > 0 && iter %% epoch == 0) || iter == max_iter) {
       if (!has_objective) {
@@ -1804,6 +1809,7 @@ smallvis_run <- function(
       cost_eval_res <- cost_eval(cost_fn, Y, opt_res)
       cost_fn <- cost_eval_res$cost
       cost <- cost_eval_res$value
+      check_finite_fit(cost, "cost", method, iter, opt_res$opt$eta)
 
       if (!is.null(old_cost)) {
         tolval <- reltol(cost, old_cost) / epoch
@@ -1986,6 +1992,7 @@ smallvis_run <- function(
   if (!is_ibumap) {
     Y <- sweep(Y, 2, colMeans(Y))
   }
+  check_finite_fit(Y, "coordinates", method, iter, opt_res$opt$eta)
   res <- ret_value(
     Y,
     ret_extra,
@@ -2015,6 +2022,29 @@ smallvis_run <- function(
   )
 
   res
+}
+
+check_finite_fit <- function(value, quantity, method, iter, eta = NULL) {
+  if (all(is.finite(value))) {
+    return(invisible(NULL))
+  }
+  name <- if (is.function(method)) "custom method" else method[[1L]]
+  advice <- if (is.numeric(eta) && length(eta) == 1L) {
+    paste0(" (eta = ", format(eta), "). Try a smaller eta.")
+  } else if (iter == 0) {
+    ". Check the initial coordinates and input scale."
+  } else {
+    ". Check the input scale and optimizer settings."
+  }
+  stop(
+    name,
+    " produced non-finite ",
+    quantity,
+    " at iteration ",
+    iter,
+    advice,
+    call. = FALSE
+  )
 }
 
 # Prepare method and input state without drawing output coordinates. The
@@ -2140,9 +2170,9 @@ prepare_smallvis_input <- function(
     n <- nrow(X)
   }
 
-  # Check for NA
-  if (any(is.na(X))) {
-    stop("Input data contains NA: missing data is not allowed")
+  # fuzzy_graph() already checked the stored sparse weights.
+  if (!isTRUE(cost_fn$precomputed_graph)) {
+    check_finite_input(X)
   }
 
   list(
@@ -2436,6 +2466,7 @@ ret_value <- function(
     if (!is.null(cost_fn$pfn)) {
       cost_fn <- cost_point(cost_clear(cost_fn), Y)
       res$costs <- cost_fn$pcost
+      check_finite_fit(sum(res$costs), "cost", method, iter, opt_res$eta)
     }
 
     if (!is.null(opt_input)) {

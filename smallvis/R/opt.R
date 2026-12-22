@@ -136,7 +136,8 @@ opt_step_internal <- function(opt, cost_fn, Y, iter) {
 opt_apply_gradient <- function(opt, cost_fn, Y, iter, G) {
   if (!is.null(opt$scale_grad)) {
     rms <- sqrt(mean(G * G))
-    if (rms > 0) G <- (opt$scale_grad / rms) * G
+    # Let invalid updates reach the runner's diagnostic with method and step.
+    if (isTRUE(rms > 0)) G <- (opt$scale_grad / rms) * G
   }
   opt$upd(opt, cost_fn, Y, iter, G)
 }
