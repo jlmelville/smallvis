@@ -3,6 +3,31 @@
 Carry out dimensionality reduction of a (small) dataset using one of a
 variety of neighbor embedding methods.
 
+Choose the objective with `method` and the optimizer with `opt`. For
+example, `method = list("tsne", repulsion = "fft")` changes how t-SNE
+computes repulsion. The default is an all-pairs calculation.
+
+|               |                                         |
+|---------------|-----------------------------------------|
+| **Repulsion** | **Calculation for t-SNE**               |
+| `"exact"`     | All pairs                               |
+| `"bh"`        | Barnes-Hut tree                         |
+| `"fft"`       | Interpolation on a grid                 |
+| `"mutual"`    | Pairs of tree cells                     |
+| `"hybrid"`    | FFT or mutual tree, chosen by grid size |
+
+The four approximations use two output dimensions. They also change the
+default input kernel. To compare them on the same neighbors and starting
+coordinates, see the example in
+[`smallvis_repulsion`](https://jlmelville.github.io/smallvis/package/reference/smallvis_repulsion.md).
+That topic lists supported methods, memory limits and reuse options.
+
+See
+[`smallvis_methods`](https://jlmelville.github.io/smallvis/package/reference/smallvis_methods.md)
+for method options and a custom objective with a gradient check. See
+[`smallvis_optimizers`](https://jlmelville.github.io/smallvis/package/reference/smallvis_optimizers.md)
+for learning rate schedules and optimizers from mize.
+
 ## Usage
 
 ``` r
@@ -122,11 +147,12 @@ smallvis(
 
 - method:
 
-  A neighbor embedding method. See "Details" and "Method-specific
-  options" for greater control. A string or a list starting with that
-  string uses the same constructor and shared controls. Named options in
-  the list override the corresponding top-level values. Built-in methods
-  warn once per call if the selected constructor does not accept an
+  A neighbor embedding method. See
+  [`smallvis_methods`](https://jlmelville.github.io/smallvis/package/reference/smallvis_methods.md)
+  for options. A string or a list starting with that string uses the
+  same constructor and shared controls. Named options in the list
+  override the corresponding top-level values. Built-in methods warn
+  once per call if the selected constructor does not accept an
   explicitly supplied, non-`NULL` `inp_kernel`, `nn` or `theta`. Invalid
   combinations can still be errors. Constructor-specific defaults apply
   to other method options. A custom constructor function receives
@@ -174,21 +200,18 @@ smallvis(
 
 - final_momentum:
 
-  Final momentum value. If `late_exaggeration_factor > 1`, then during
-  late exaggeration, the momentum is switched back to `momentum` from
-  this value.
+  Momentum after the switch. Starting late exaggeration leaves the
+  current momentum unchanged.
 
 - mom_switch_iter:
 
-  Iteration at which the momentum will switch from `momentum` to
-  `final_momentum`. If `exaggeration_factor > 1`, then this should occur
-  at some point after `stop_lying_iter` (default is 150 iterations
-  after). If the early exaggeration phase stops early, this value is
-  treated as being relative to when early exaggeration stops, to avoid
-  wasting iterations at the lower momentum value. For example, if
-  `stop_lying_iter = 100` and `mom_switch_iter = 250` (the defaults),
-  but early exaggeration converges at iteration 50, the switch iteration
-  will occur at iteration 150.
+  The default delta-bar-delta optimizer changes to `final_momentum`
+  after this update. If early exaggeration ends ahead of schedule, the
+  delay between the two switches stays the same. For example, with
+  `stop_lying_iter = 100` and `mom_switch_iter = 250`, a stopping
+  criterion met at update 50 ends exaggeration after update 51. Momentum
+  changes after update 201, 150 updates later. A switch specified in the
+  `opt` list stays fixed.
 
 - eta:
 
@@ -201,7 +224,7 @@ smallvis(
 
 - min_gain:
 
-  Minimum gradient descent step size.
+  Minimum per-coordinate gain for delta-bar-delta.
 
 - opt:
 
@@ -211,7 +234,8 @@ smallvis(
   the top-level `eta`, `momentum`, `final_momentum`, `mom_switch_iter`
   and `min_gain`. When supplying `opt`, set optimizer parameters in the
   list, including for `"dbd"`. Omitted list entries use that optimizer's
-  defaults. See "Alternative optimizers".
+  defaults. See
+  [`smallvis_optimizers`](https://jlmelville.github.io/smallvis/package/reference/smallvis_optimizers.md).
 
 - exaggeration_factor:
 
@@ -233,18 +257,11 @@ smallvis(
 
 - start_late_lying_iter:
 
-  Iteration at which to start late exaggeration (Linderman and
-  co-workers, 2017). Applies `late_exaggeration_factor` after the
-  specified iteration until the end of the optimization. For
-  `max_iter = 1000`, `start_late_lying_iter = 900` is suggested. If the
-  main optimization stops early due to the convergence tolerance being
-  reached, the late exaggeration stage will start immediately, for the
-  same relative number of iterations, e.g. if `max_iter = 1000` and
-  `start_late_lying_iter = 900`, but the optimization converges at
-  iteration 800, then late exaggeration will be started between
-  iterations 801 and 900, so that you still only get 100 iterations of
-  late exaggeration, rather than 200 (which is unlikely to be what you
-  wanted).
+  Apply `late_exaggeration_factor` after this update. With
+  `max_iter = 1000` and `start_late_lying_iter = 900`, the last 100
+  updates use late exaggeration. If the main stage meets a stopping
+  criterion earlier, the switch moves to the end of the next update and
+  the budget for late exaggeration stays at 100 updates.
 
 - iter0_cost:
 
@@ -346,23 +363,27 @@ smallvis(
 - inp_kernel:
 
   UMAP and ibUMAP accept `"precomputed"` for a sparse fuzzy membership
-  graph (see Repulsion methods). For t-SNE-like methods, determines how
-  the input similarities are calculated. Possible values are:
+  graph (see
+  [`smallvis_repulsion`](https://jlmelville.github.io/smallvis/package/reference/smallvis_repulsion.md)).
+  For t-SNE-like methods, determines how the input similarities are
+  calculated. Possible values are:
 
   - `"gaussian"` Gaussian kernel using the target `perplexity`.
 
   - `"nngaussian"` Gaussian kernel using the target `perplexity` but
     similarities beyond the nearest neighbors of each observation are
     set to zero. The number of nearest neighbors is three times the
-    `perplexity`. For large datasets, this is faster than `"gaussian"`,
-    with only a negligible loss of accuracy.
+    `perplexity`, rounded down.
 
-  - `"knn"`
+  - `"knn"` Give each of the `perplexity` nearest neighbors equal weight
+    before symmetrization.
 
-  k-nearest neighbors kernel. Only the `perplexity` nearest neighbors of
-  each observation are considered and each are given a similarity of
-  `1/perplexity`. This can be a lot faster than using `"nngaussian"` as
-  fewer neighbors need to be found.
+  - `"skd"` Smooth nearest neighbor distances as in UMAP.
+
+  - `"exp"` Use distances in place of squared distances in the
+    exponential kernel.
+
+  - `"sigma"` Use `perplexity` as a fixed bandwidth.
 
 - nn:
 
@@ -450,8 +471,8 @@ Otherwise, a list with the following items:
 - `exaggeration_factor` Multiplier of the input probabilities during the
   early exaggeration phase.
 
-- `stop_lying_iter` Iteration at which early exaggeration is stopped, as
-  specified by the `stop_lying_iter` parameter.
+- `stop_lying_iter` Iteration at which early exaggeration is stopped,
+  including any adjustment for early stopping.
 
 - `late_exaggeration_factor` Multiplier of the input probabilities
   during the late exaggeration phase.
@@ -509,8 +530,8 @@ method:
 
 - `V` Input affinities (un-normalized weights used to generate `P`).
 
-- `beta` Precisions (inverse standard deviation) of the input kernel
-  functions. Only available if the gaussian kernel was used.
+- `beta` Gaussian kernel precisions. For the bandwidth \\\sigma\\
+  reported during calibration, \\\beta = 1 / \sigma^2\\.
 
 - `dint` Intrinsic dimensionalities associated with the input
   affinities. Only available if the gaussian kernel was used.
@@ -528,426 +549,6 @@ method:
   column sums of the P matrix: For row-normalized P matrices, rows sum
   to one, so aren't informative and for symmetrized P matrices, the
   column sum and row sums are identical.
-
-## Details
-
-Currently supported embedding methods, which can be used as an argument
-to the `method` parameter are:
-
-- `"tsne"` t-Distributed Stochastic Neighbor Embedding (van der Maaten
-  and Hinton, 2008).
-
-- Barnes-Hut t-SNE (van der Maaten, 2014), selected with
-  `method = "tsne", bh = TRUE`.
-
-- FFT t-SNE (Linderman et al., 2019), selected with
-  `method = list("tsne", repulsion = "fft")`.
-
-- `"largevis"` the cost function of the LargeVis algorithm (Tang et al,
-  2016). Input affinities are calculated and symmetrized using the same
-  perplexity calibration method as t-SNE. Use `normalize = FALSE` to
-  leave them unnormalized.
-
-- `"umap"` the cost function the UMAP method (McInnes, 2017). UMAP uses
-  unnormalized input weights, which are calibrated via smoothed
-  k-nearest-neighbor distances, rather than perplexity (the procedure is
-  similar, however). The value of k is controlled by the `perplexity`
-  parameter.
-
-- `"ibumap"` synchronous ibUMAP in two dimensions. It uses scheduled
-  positive edges and, by default, a capped, degree-weighted repulsive
-  field (Chen et al., <https://arxiv.org/abs/2610.01445v1>). Defaults
-  are 15 neighbors, a normalized Laplacian start scaled to unit standard
-  deviation, and 200 updates starting at learning rate 1.
-
-- `"tumap"` Like UMAP, except the output weight function is the
-  t-distribution with one degree of freedom, like t-SNE and LargeVis.
-  This simplifies the gradient calculation compared to UMAP, so it runs
-  faster.
-
-- `"mmds"` Metric Multidimensional Scaling (Borg and Groenen, 2005),
-  which minimizes stress, the sum of squared differences between input
-  and output distances.
-
-- `"sammon"` Sammon mapping weights each squared difference by
-  `1 / (d + eps)`, where `d` is the input distance. At least one input
-  distance must be positive. Duplicate points require positive `eps` and
-  receive large weights when it is small. If optimization diverges, try
-  starting duplicates together or increasing `eps`.
-
-- `"gmmds"` Replaces the input Euclidean distances in `"mmds"` with
-  geodesic distances calculated using k-nearest-neighbors, in the style
-  of ISOMAP (Tenenbaum and co-workers, 2000). The value of k is set by
-  the `perplexity` parameter or method option `k`. It counts non-self
-  neighbors and may be any integer from 1 to the number of observations
-  minus 1. The graph includes an undirected edge when either observation
-  selects the other. Tied neighbor identities may differ between
-  coordinate and distance input.
-
-- `"asne"` The original asymmetric Stochastic Neighbor Embedding method
-  of Roweis and Hinton (2002).
-
-- `"ssne"` The symmetric SNE method of Cook and co-workers (2007).
-
-- `"hssne"` The heavy-tailed symmetric SNE method of Yang and co-workers
-  (2009).
-
-- `"wtsne"` The weighted t-SNE Method of Yang and co-workers (2014). The
-  importance matrix used is the degree centrality (column sums) of the
-  normalized input weight matrix.
-
-- `"ee"` The Elastic Embedding method of Carreira-Perpinan (2010).
-
-- `"tee"` A t-distributed version of Elastic Embedding (see the
-  documentation at <https://jlmelville.github.io/smallvis/tee.html> for
-  a description).
-
-- `"nerv"` The Neighbor Retrieval Visualizer method of Venna and
-  co-workers (2010). This version differs from the presentation in Venna
-  and co-workers (2010), in that it does not use the precision values
-  determined from the perplexity calibration in the output kernel
-  functon, which seems to reflect its presentation in later
-  publications, see e.g. Yang and co-workers (2014). If you really want
-  the version from Venna and co-workers, use method `"bnerv"`.
-
-- `"snerv"` Symmetric NeRV with globally normalized Gaussian output
-  affinities.
-
-- `"jse"` The Jensen-Shannon Embedding method of Lee and co-workers
-  (2013).
-
-- `"absne"` The alpha-beta SNE method of Narayan and co-workers (2015).
-
-- `"chsne"` The chi-squared divergence version of t-SNE (Im and
-  co-workers, 2018).
-
-- `"hlsne"` The Hellinger distance divergence version of t-SNE (Im and
-  co-workers, 2018).
-
-- `"rklsne"` The reverse Kullback-Leibler divergence version of t-SNE
-  (Im and co-workers, 2018).
-
-- `"jssne"` The Jensen-Shannon divergence version of t-SNE (Im and
-  co-workers, 2018).
-
-- `"gsne"`, The global SNE (g-SNE) method of Zhou and Sharpee (2018).
-
-By default, these methods use dense input affinities and gradients. For
-t-SNE, SSNE, HSSNE, dynamic HSSNE, SNeRV, TEE, LargeVis, UMAP, t-UMAP,
-Jensen-Shannon SNE, Hellinger SNE, and chi-squared SNE, `bh = TRUE`
-approximates repulsive interactions. Neighbor input kernels can use
-approximate neighbor search.
-
-## Method-specific options
-
-Some of these methods require the use of extra parameters. To avoid
-cluttering up the `smallvis` function interface, default values are
-used. To control these, instead of passing a name to the `method`
-parameter, pass a list. The first element is the name of the method you
-wish to use. Subsequent elements must be named values specifying the
-parameters.
-
-Some parameters are available for all (nor nearly all) methods.
-
-- `inp_kernel` the input kernel function. Can be one of: `"gauss"` (the
-  default), `"exp"` or `"knn"`. `"exp"` uses unsquared distances to
-  calculate similarities and is not the usual literature function, but
-  matches the implementation in the tsne package (and probably doesn't
-  matter very much). `"knn"` uses the symmetric k-nearest neighbors
-  graph with element (i, j) being set to one if i is one of j's
-  k-nearest neighbors or vice versa. Other elements are set to zero.
-  Note that no sparsification is carried out with this kernel, so there
-  are no memory or performance improvements to be had with this setting.
-  `"skd"` uses the smooth knn distances method as used by UMAP.
-
-- `symmetrize` the type of symmetrization, used by symmetric methods
-  only. Can be one of: `"symmetric"` symmetric nearest neighbor style,
-  by arithmetic averaging, as in t-SNE. `"fuzzy"` symmetrization by
-  fuzzy set union as used in UMAP. `"mutual"` mutual nearest neighbor
-  style as suggested by Schubert and Gertz (2017).
-
-&nbsp;
-
-- `"LargeVis"`
-
-  - `gamma` Weighting term for the repulsive versus attractive forces.
-    Default is `1`. The implementation by the creators of LargeVis uses
-    a default `gamma = 7`, but note that this is for stochastic gradient
-    descent with limited sampling of the repulsive contributions so it's
-    unlikely to be a good choice with the implementation used in this
-    package.
-
-  - `gr_eps` Epsilon used in the gradient to prevent division by zero.
-    Default is `0.1`.
-
-- `"UMAP"`
-
-  - `gr_eps` Epsilon used in the gradient to prevent division by zero.
-    Default is `0.1`.
-
-  - `spread` Parameter controlling the output kernel function. Controls
-    the length over which the output kernel decays from 1 to 0. Default
-    is `1`.
-
-  - `min_dist` Parameter controlling the output kernel function.
-    According to the UMAP documentation, controls "how tightly the
-    embedding is allowed compress points together. Larger values ensure
-    embedded points are more evenly distributed, while smaller values
-    allow the algorithm to optimise more accurately with regard to local
-    structure. Sensible values are in the range 0.001 to 0.5". Default
-    is `0.001`.
-
-  - `negative_sample_rate` A nonnegative rate (e.g. 5) selects the
-    expected negative-sampling update. For head i the weight on uniform
-    repulsion from all points is rate times its weighted degree divided
-    by twice the number of observations. Positive edges move both
-    endpoints. Uses Python UMAP's radial attraction and its
-    0.001-stabilized repulsion before clipping. Updates are synchronous
-    and have no per-draw clipping. Applies to exact, Barnes-Hut, FFT and
-    mutual-tree repulsion. The default NULL uses the fuzzy cross-entropy
-    formulation with its usual gr_eps.
-
-- `"ibumap"`
-
-  - `kernel` The output kernel. `"umap"` (default) uses the ibUMAP
-    forces. `"cauchy-odds"` uses Cauchy odds `1/(1+s)` for squared
-    distance `s`, giving affinity `1/(2+s)`. Both the attractive and
-    repulsive forces use this affinity.
-
-  - `repulsion` `"fft"` (default) or `"exact"`.
-
-  - `fft_backend` `"stats"` (default), `"fftwtools"`, or `"zufft"` for
-    single-bin interpolation. `"zufft-bilinear"` interpolates on half
-    the adaptive box count per axis.
-
-  - `repulsion_schedule` `"constant"` weights each head by its pruned
-    graph degree. `"event"` uses the current positive event count.
-
-  - `negative_sample_rate` Effective number of negatives. Defaults to 5
-    for `"umap"` and 20 for `"cauchy-odds"`.
-
-  - `repulsion_strength` Repulsive kernel multiplier (default 1). The
-    `"umap"` kernel caps the resulting coefficient at 4.
-
-  - `a`, `b` Positive curve parameters for `kernel = "umap"`. Defaults
-    correspond to spread 1 and minimum distance 0.1.
-
-  ibUMAP uses a linearly decaying learning rate. Select `opt = "steepd"`
-  (default) or supply e.g. `opt = list("nag", eta = 0.1, mu = 0.9)`.
-  With either optimizer, `scale_grad` sets the RMS of the combined,
-  clipped direction before applying the learning rate and any momentum.
-  Its output preserves the coordinate frame of the final update. Both
-  ibUMAP and ordinary UMAP with a negative sample rate omit scalar
-  costs. Their epoch callbacks receive NA for cost.
-
-- `"tUMAP"`
-
-  - `gr_eps` Epsilon used in the gradient to prevent division by zero.
-    Default is `0.1`.
-
-- `"HSSNE"`
-
-  - `alpha` Heavy-tailedness parameter, a nonnegative numeric scalar.
-    Increasing this value increases the amount of stretching that occurs
-    in the output weighting function. A value of 0 performs like method
-    `"SSNE"`, and a value of 1 performs like method `"TSNE"`. The exact
-    Gaussian calculation at zero scores unfloored output probabilities
-    in log space. Default is `0.5`.
-
-- `"EE"`
-
-  - `lambda` Weighting term for the repulsive versus attractive forces.
-    Default is `100`.
-
-- `"tEE"`
-
-  - `lambda` Finite positive repulsion weight. Default is `0.01`. The
-    cost is the I-divergence from the input weights to `lambda` times
-    the output weights, divided by the sum of the input weights.
-
-- `"NeRV"`
-
-  - `lambda` Weighting term for relative cost of false positive versus
-    false negatives (in terms of output distances). Should be a value
-    between 0 and 1. Setting to 1 performs like method `"ASNE"`. Default
-    is `0.9` based on work in Yang and co-workers (2015).
-
-- `"SNeRV"`
-
-  - `lambda` Weight on the forward KL term, between 0 and 1. Default is
-    `0.9`.
-
-- `"JSE"`
-
-  - `kappa` Weighting term for the combination of KL divergences used in
-    the JSE cost function. Should be a value between 0 and 1. Setting to
-    0 performs like method `"ASNE"`. Setting to 1 performs like method
-    `"NeRV"` with its `lambda` parameter set to `0`. Yes, that's
-    confusing. The default is `0.5`.
-
-- `"ABSNE"`
-
-  - `alpha` Alpha value for the alpha-beta divergence. Set `alpha < 1`
-    to produce more smaller, finer-grained clusters, and `alpha > 1` to
-    produce fewer, larger clusters, with more emphasis on global
-    structure. Default is `1.0`, to give t-SNE-like behavior.
-
-  - `lambda` Sum of alpha + beta, where beta is the beta value for the
-    alpha-beta divergence. Set `lambda < 1` to increase cluster
-    separation, and `lambda > 1` to decrease cluster separation. Default
-    is `1.0`, to give t-SNE-like behavior.
-
-- `"gsne"`
-
-  - `lambda` Weighting factor to put increasing emphasis on preserving
-    global similarities. Set to `0` to get t-SNE (no extra emphasis on
-    global structure), and to `1.0` to get equal weighting between the
-    local and global divergences. Default is `1.0`.
-
-The examples demonstrate how to use `method` with these optional
-parameters.
-
-## Repulsion methods
-
-Use `method = list("tsne", repulsion = ...)` to select `"exact"` (the
-default all-pairs calculation), `"bh"` (Barnes-Hut), or `"fft"` (FFT
-interpolation). The selector also works with `"tee"`, `"jssne"`,
-`"hlsne"`, `"chsne"`, `"hssne"`, `"dhssne"`, `"ssne"`, `"snerv"`,
-`"rklsne"`, `"largevis"`, `"tumap"`, and `"umap"`.
-
-For two-dimensional t-SNE, TEE, JSSNE, HLSNE, and CHSNE,
-`repulsion = "mutual"` selects the hard mutual tree. It evaluates each
-pair of cells once, using a second-order expansion for sufficiently
-compact cells relative to the local Cauchy length scale. The threshold
-defaults to `theta = 0.35`. Opening a cell pair can cause a small jump
-in the approximate force as the coordinates move. With multiple workers,
-cell pairs are divided among workers with private force and mass
-accumulators, then combined in a fixed order. Tree construction and
-field propagation are serial. `n_threads` also applies to neighbor
-calibration and sparse gradients.
-
-Two-dimensional UMAP also supports `repulsion = "mutual"`, with or
-without `negative_sample_rate`. The default is `theta = 0.5`. A cell
-pair is summarized when the sum of its radii is smaller than `theta`
-times the distance between its centroids. Set `theta = 0` for direct
-pairwise sums.
-
-For mutual-tree t-SNE, set `rebuild_interval = 4` in the method list to
-rebuild on gradient updates 1, 5, 9, and so on. Between rebuilds, the
-tree keeps its cell membership and recomputes each cell's geometry from
-the current coordinates. This saves construction time but can change the
-approximate forces and final embedding. Larger intervals can also slow
-traversal when points move rapidly. The default of 1 rebuilds on every
-gradient. Intervals greater than 1 require a gradient-only optimizer
-such as `"dbd"`. Scores always use a fresh tree.
-
-Mutual-tree UMAP uses the same `rebuild_interval` (default 1). Its
-`refit_after` option sets the number of initial gradient updates that
-rebuild every time (default 100). For example, with `refit_after = 100`
-and `rebuild_interval = 4`, updates 1 through 100 each rebuild. The
-periodic cycle builds on updates 101, 105, and so on, refitting the tree
-on the three intervening updates. Set `refit_after = 0` to start the
-cycle on update 1.
-
-For two-dimensional t-SNE, `repulsion = "hybrid"` uses zufft when the
-padded FFT grid has at most 14 cells per point and at most four million
-cells in total. Otherwise it uses the mutual tree. Each full repulsion
-evaluation and score uses the current coordinates to choose the
-evaluator. The fit releases its FFT workspace when it switches to the
-tree and can switch back if the grid shrinks. Without zufft it uses the
-mutual tree throughout. Both evaluators honor `n_threads`. The FFT stage
-accepts `grid_interval`, `fft_reuse`, `fft_kernel_cache`, and
-`fft_normalization`, and the tree stage accepts `theta` (default 0.35)
-and `rebuild_interval` (default 1). With `rebuild_interval = 4`, the fit
-rebuilds on tree gradients 1, 5, 9, and so on. An FFT gradient ends that
-cycle. Scores use a fresh tree when routed to the tree and leave the
-gradient schedule unchanged. Use a gradient-only optimizer such as the
-default `"dbd"`.
-
-For faster approximate updates, use
-`method = list("tsne", repulsion = "hybrid", repulsion_reuse = TRUE)`.
-The default is `FALSE`. With reuse, the first 20 updates use full
-repulsion. Starting on update 21, the fit refreshes it every second
-update during early exaggeration and every third update otherwise. A
-change in exaggeration starts a new cycle with a full evaluation.
-Between refreshes, the fit recomputes attraction and the repulsion
-between neighbors linked by nonzero input affinities. It holds the
-remaining repulsion and the normalizing constant fixed. Only full tree
-gradients advance the rebuild cycle. Scores still use the current
-coordinates. Reuse can change the optimization path and the final
-embedding.
-
-`bh = TRUE` selects Barnes-Hut and conflicts with any other explicit
-repulsion choice. With either tree, `theta = 0` directly sums all
-repulsive interactions for the chosen input affinities.
-
-Repulsion controls the output calculation. Use `inp_kernel` and
-`neighbors` to control the input affinities. Exact t-SNE defaults to
-`"gaussian"`. The tree and FFT methods default to `"nngaussian"` and
-approximate neighbor search, except UMAP, which uses `"skd"`. To compare
-repulsion methods on the same affinities, set `inp_kernel` and supply
-the same neighbors to each.
-
-With UMAP or ibUMAP, `inp_kernel = "precomputed"` takes a symmetric,
-square sparse fuzzy membership matrix as `X`, with a zero diagonal and
-weights in \[0, 1\]. Supply the same `Y_init` matrix to compare layouts
-from identical graphs and starts.
-
-FFT requires two output dimensions and a gradient-only optimizer such as
-the default `"dbd"`. Methods with a scalar objective report its
-approximation. FFT sparse edge calculations run in native code and use
-`n_threads`. SSNE, HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use
-exact repulsion if the off-diagonal normalization is too small to
-resolve on the FFT grid. LargeVis, t-UMAP, and UMAP smooth the kernel
-for the grid and add a direct correction for nearby pairs. The
-correction can take longer in crowded layouts. The following options go
-in the `method` list:
-
-- `fft_backend`:
-
-  `"stats"` (default) uses [`fft`](https://rdrr.io/r/stats/fft.html).
-  `"fftwtools"` uses the optional fftwtools package. `"zufft"` uses
-  real-valued transforms from the optional zufft package and uses
-  `n_threads` to set the number of FFT workers, with a minimum of one.
-  For t-SNE, smallvis spreads and interpolates the fields in compiled
-  code and reuses the FFT buffers across iterations.
-
-- `grid_interval`:
-
-  A finite positive target grid cell width in embedding units,
-  default 1. The cell width is based on at least 50 cells across the
-  full coordinate range. Each axis retains only the occupied range, with
-  three interpolation nodes per axis in each cell. Increasing the
-  interval can reduce grid work at the cost of accuracy. Each FFT axis
-  is padded to a fast size without moving the interpolation nodes. With
-  `repulsion = "fft"`, the fit stops before allocating a padded grid
-  larger than four million cells.
-
-- `fft_reuse`:
-
-  Whether to retain source transforms used by more than one kernel
-  within an evaluation. With `NULL` (default), reuse is enabled for
-  SNeRV, reverse-KL SNE, and t-SNE with `fft_backend = "zufft"`. The
-  zufft t-SNE path reuses the unit-charge spectrum in its existing FFT
-  buffers. Set `FALSE` to disable reuse, which can save memory on other
-  FFT paths.
-
-- `fft_kernel_cache`:
-
-  For zufft t-SNE, set `TRUE` to blend cached kernel spectra at the two
-  log-spaced widths bracketing the grid width (64 levels per octave).
-  The default, `FALSE`, computes spectra at the exact grid width. This
-  option also applies to the FFT stage of hybrid t-SNE.
-
-- `fft_normalization`:
-
-  For zufft t-SNE, `"parseval"` (default) estimates the normalizer from
-  the Cauchy kernel spectrum. Set `"three-field"` to estimate it from
-  the three squared-Cauchy fields used for repulsion. This saves a
-  kernel transform on uncached gradient calls and can change the
-  approximate gradient and final layout. Score-only calls also compute
-  the three fields and can take longer. This option applies to the FFT
-  stage of hybrid t-SNE as well.
 
 ## Output initialization
 
@@ -1046,7 +647,7 @@ Perplexities are evaluated in the order provided, and the search will
 terminate early if the estimate of intrinsic dimensionality is judged to
 be getting worse. It is recommended to provide the candidate
 perplexities in increasing order. For more details on IDP, see
-<https://jlmelville.github.io/smallvis/idp.html>.
+<https://jlmelville.github.io/smallvis/package/articles/idp.html>.
 
 ## Multiscale perplexities
 
@@ -1076,174 +677,6 @@ are not implemented. Also, extra data associated with a specific
 perplexity (e.g. input bandwidths, raw affinity degree centralities,
 intrinsic dimensionality) will not be returned. Degree centrality of the
 averaged P matrix is available as `"pdeg"`.
-
-## Alternative optimizers
-
-Instead of the delta-bar-delta optimizer used in t-SNE, other optimizers
-can be used, by passing a list to the `opt` parameter. The first item is
-the name of the optimizer. Subsequent items should be named values of
-the parameters specific to that optimizer.
-
-For built-in gradient-only optimizers with a learning rate, `eta` in
-this list can be a number, `"openTSNE"`, or a function of the update
-number (starting at 1). The function must return one finite,
-non-negative learning rate. For example,
-`function(i) if (i <= 100) 1/12 else 1` uses the lower rate for the
-first 100 updates.
-
-All built-in gradient-only optimizers accept `scale_grad` in this list.
-Its default, `FALSE`, uses the raw gradient. `TRUE` scales the gradient
-to unit root mean square (RMS). A positive number gives the target RMS,
-e.g., `scale_grad = 0.01` for Lambert et al.'s scaling. The RMS is taken
-over all points and embedding dimensions at each update. Scaling
-precedes gains, momentum and adaptive moments. A zero gradient stays
-zero. Gradient diagnostics and `g2tol` use the raw gradient.
-
-Optimizers and their parameters include:
-
-- `"adagrad"` Adagrad.
-
-  - `eta` Initial learning rate.
-
-  - `eps` Epsilon.
-
-- `"adadelta"` Adadelta.
-
-  - `rho` Momentum-like term.
-
-  - `eps` Epsilon.
-
-- `"rmsprop"` RMSProp.
-
-  - `eta` Initial learning rate.
-
-  - `rho` Momentum-like term.
-
-  - `eps` Epsilon.
-
-- `"ndbd"` Delta-bar-delta with Nesterov momentum.
-
-  - `eta` Initial learning rate.
-
-  - `momentum` Momentum before iteration given by `mom_switch_iter`.
-
-  - `final_momentum` Momentum after iteration given by
-    `mom_switch_iter`.
-
-  - `mom_switch_iter` Switch from `momentum` to `final_momentum` at this
-    iteration.
-
-  - `min_gain` Minimum step size.
-
-  Arguments to `smallvis` that apply to the default delta-bar-delta
-  optimizer can also be used to set these arguments.
-
-- `"adam"` Adam.
-
-  - `eta` Initial learning rate.
-
-  - `beta1` Momentum-like term.
-
-  - `beta2` Momentum-like term for variance decay.
-
-  - `eps` Epsilon.
-
-- `"adamax"` Adamax.
-
-  - `eta` Initial learning rate.
-
-  - `beta1` Momentum-like term.
-
-  - `beta2` Momentum-like term for variance decay.
-
-  - `eps` Epsilon.
-
-- `"nadam"` Adam with Nesterov momentum.
-
-  - `eta` Initial learning rate.
-
-  - `beta1` Momentum-like term.
-
-  - `beta2` Momentum-like term for variance decay.
-
-  - `eps` Epsilon.
-
-- `"steepd"` Steepest descent with fixed step size.
-
-  - `eta` Step size.
-
-- `"nag"` Nesterov momentum evaluated at the current coordinates.
-
-  - `eta` Learning rate.
-
-  - `mu` Momentum coefficient or a function of the update number
-    (starting at 1) returning one finite numeric coefficient. For
-    example, `function(i) if (i <= 250) 0.9 else 0.995` changes momentum
-    on update 251 and retains the accumulated momentum.
-
-  - `first_step` The default, `"long"`, applies the momentum coefficient
-    from the start. For fixed momentum \\\mu\\, the first displacement
-    is \\1 + \mu\\ times the gradient step, matching the next gradient
-    evaluation in lookahead Nesterov with zero initial velocity.
-    `"short"` sets the momentum coefficient to zero on the first update,
-    giving an ordinary gradient step.
-
-- `"mom"` Classical momentum with fixed step size.
-
-  - `eta` Step size.
-
-  - `mu` Momentum.
-
-Note that the majority of these are intended for use in stochastic
-gradient descent for deep learning. For `method = "tsne"`, you probably
-are better to stick with the default delta-bar-delta method. For other
-methods, one of these methods may provide greater stability.
-
-Alternatively, optimization methods from the mize package,
-<https://cran.r-project.org/package=mize>, can also be used, with the
-same format: provide the name of the optimizer as the first element of
-the list, followed by named pairs of arguments. Some possible settings
-are:
-
-- `"BFGS"` The Broyden-Fletcher-Goldfarb-Shanno quasi-Newton method.
-  Best used with small datasets.
-
-- `"L-BFGS"` The limited-memory BFGS, a good default choice if the
-  standard delta-bar-delta optimizer fails to converge.
-
-- `"SPECD"` A non-sparse version of the spectral direction method of
-  Vladymyrov and Carreira-Perpinan (2012). Suitable only for methods
-  which generate a normalized input affinity matrix (like t-SNE). Due to
-  its non-sparse forumulation, this is even more time-consuming to use
-  than BFGS in its current state.
-
-Because these optimizers can carry out multiple gradient and function
-evaluations per iteration (compared to the default which only calculates
-one gradient calculation), you may wish to set the `"step_tol"` (minimum
-step size) and/or `"max_gr"` (maximum number of gradient evaluation)
-settings in the list to keep the number of calculations these
-optimization methods use comparable to the default settings.
-
-Function-based optimizers require a matching objective and gradient. For
-UMAP, t-UMAP, LargeVis, and USNE, set method option `gr_eps = 0`; their
-default stabilized forces require a gradient-only optimizer. Early and
-late exaggeration also require a gradient-only optimizer. Exact t-SNE
-with `method = list("tsne", normalize = FALSE)` also requires a
-gradient-only optimizer. The reported KL value is a diagnostic for this
-configuration because the forces scale attraction independently.
-Pseudo-separable t-SNE (`"pstsne"`) requires a gradient-only optimizer
-because its approximate forces do not differentiate its reported
-objective. Dynamic HSSNE (`"dhssne"`) also requires a gradient-only
-optimizer: alpha changes invalidate the objective data retained by
-function-based optimizers between steps. Use `"hssne"` for fixed-alpha
-line searches. With `gr_eps = 0`, USNE assigns zero force to coincident
-pairs only when its fitted kernel exponent `b > 0.5`; otherwise the
-kernel is not differentiable at coincidence and an error is reported.
-
-See the examples for the use of alternative optimizers interface. For
-best results, you may also consider using the
-[`smallvis_perpstep`](https://jlmelville.github.io/smallvis/package/reference/smallvis_perpstep.md)
-function with these optimizers.
 
 ## References
 

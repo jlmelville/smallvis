@@ -112,10 +112,14 @@ weights are always symmetric.</p>
 <div class="section level3">
 <h3 id="negative-weights">Negative weights<a class="anchor" aria-label="anchor" href="#negative-weights"></a>
 </h3>
-<p>The negative weights are the raw Euclidean input distances:</p>
+<p>Equation 6 of the <a href="https://faculty.ucmerced.edu/mcarreira-perpinan/papers/icml10.pdf#page=3" class="external-link">original
+paper</a> includes the squared input distance <span class="math inline">r_{ij}^2</span> in the repulsive weight. With
+<code>neg_weights = TRUE</code>, smallvis uses the Euclidean distance
+itself and divides by the sum over all ordered pairs.</p>
 <p><span class="math display">
-v_{ij}^{-} = r_{ij}^{2}
+v_{ij}^{-} = \frac{r_{ij}}{\sum_{k,l} r_{kl}}
 </span></p>
+<p>Keep this convention in mind if you try the values of <span class="math inline">\lambda</span> below.</p>
 <p>In one example using the Swiss Roll dataset, the original EE paper
 sets a uniform negative weight, <span class="math inline">v_{ij}^{-} =
 1</span>. This is also used by <a href="http://jmlr.org/proceedings/papers/v32/yange14.html" class="external-link">Yang and

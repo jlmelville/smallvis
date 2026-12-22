@@ -43,7 +43,7 @@
 <li><p>Elastic Embedding now computes attraction from squared distances even when the exponential weights underflow. Sammon gradients use the same weights as the stress, which can change fits with duplicate observations.</p></li>
 <li><p><code>smmds</code> and <code>gmmds</code> respect nondefault <code>eps</code> values. <code>ballmmds</code> uses the requested distance implementation and thread count.</p></li>
 <li><p>Methods without exaggeration support reject non-unit factors. This fixes a case where requesting late exaggeration could keep extending a fit.</p></li>
-<li><p>Sparse UMAP and ibUMAP fits with supplied <code>neighbors</code> now use <code>n_threads</code> to speed up the default smooth k-neighbor calibration.</p></li>
+<li><p>Sparse UMAP and ibUMAP fits now use <code>n_threads</code> for the default smooth k-neighbor calibration after exact or approximate search as well as with supplied <code>neighbors</code>.</p></li>
 <li><p>FFT t-EE skips an unnecessary convolution when computing gradients. It still evaluates the full repulsive mass when reporting the cost.</p></li>
 <li><p>Hybrid t-SNE accepts <code>repulsion_reuse = TRUE</code> in the method list. After 20 updates it refreshes full repulsion every second update during early exaggeration and every third update otherwise. Neighbor forces and scores stay current. The default is <code>FALSE</code>.</p></li>
 <li><p>Set <code>calibration = "newton"</code> to accelerate Gaussian or exponential perplexity calibration and UMAP smooth k-neighbor distance calibration. The default is <code>"bisection"</code>.</p></li>

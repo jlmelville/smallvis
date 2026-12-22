@@ -38,7 +38,7 @@ algorithms’ sampled stochastic optimization procedures. The
 and
 [UMAP](https://jlmelville.github.io/smallvis/package/articles/umap.md)
 articles examine those differences; the [method-specific
-options](https://jlmelville.github.io/smallvis/package/reference/smallvis.html#method-specific-options)
+options](https://jlmelville.github.io/smallvis/package/reference/smallvis_methods.html#method-specific-options)
 reference lists the available controls.
 
 ## Change the optimizer
@@ -76,7 +76,7 @@ Use `hssne` when you want to optimize at a fixed alpha with a line
 search.
 
 The [alternative
-optimizers](https://jlmelville.github.io/smallvis/package/reference/smallvis.html#alternative-optimizers)
+optimizers](https://jlmelville.github.io/smallvis/package/reference/smallvis_optimizers.md)
 reference gives the supported settings. Longer experiments compare
 [L-BFGS](https://jlmelville.github.io/smallvis/package/articles/opt.md),
 [conjugate
