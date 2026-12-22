@@ -60,7 +60,6 @@ fft_settings <- function(
 
   list(
     repulsion = "fft",
-    label = "FFT",
     backend = fft_backend,
     grid_interval = grid_interval,
     transform = transform,

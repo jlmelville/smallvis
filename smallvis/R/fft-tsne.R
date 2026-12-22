@@ -84,7 +84,7 @@ hybrid_tsne <- function(
     nn,
     eps,
     n_threads,
-    list(repulsion = "hybrid", label = "Hybrid", sums = sums)
+    list(repulsion = "hybrid", sums = sums)
   )
   cost <- with_mutual_refits(cost, rebuild_interval, theta, n_threads, eps, fft)
   if (repulsion_reuse) with_tsne_reuse(cost, n_threads) else cost
@@ -181,7 +181,7 @@ cauchy_tsne_cost <- function(
   n_threads,
   engine
 ) {
-  label <- engine$label
+  label <- repulsion_label(engine$repulsion)
   if (
     !is.character(inp_kernel) ||
       length(inp_kernel) != 1L ||

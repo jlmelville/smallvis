@@ -648,7 +648,6 @@ abssne <- function(
       Q <- expQ(
         Y,
         cost$eps,
-        is_symmetric = TRUE,
         matrix_normalize = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads

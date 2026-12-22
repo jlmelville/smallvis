@@ -178,7 +178,7 @@ sparse_divergence_cost <- function(
   engine = NULL
 ) {
   if (method == "jssne") {
-    label <- if (is.null(engine)) "Barnes-Hut" else engine$label
+    label <- repulsion_label(engine$repulsion)
     check_epsilon(eps, paste(label, "Jensen-Shannon SNE"), positive = TRUE)
   }
   bh_score <- switch(

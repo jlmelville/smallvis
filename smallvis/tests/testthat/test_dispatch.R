@@ -1,3 +1,31 @@
+test_that("the public arguments and defaults match the runner", {
+  public <- as.list(formals(smallvis))
+  runner <- as.list(formals(smallvis_run))
+  expect_identical(runner[seq_along(public)], public)
+})
+
+test_that("partial names distinguish Barnes-Hut SSNE from bandwidth-scaled HSSNE", {
+  run <- function(method, ...) {
+    smallvis(
+      iris10,
+      method = method,
+      Y_init = iris10_Y,
+      perplexity = 3,
+      max_iter = 0,
+      ret_extra = "P",
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ...
+    )$P
+  }
+  tree <- run(list("sSn", repulsion = "bh", nn = "exact"))
+  expect_s4_class(tree, "dgCMatrix")
+  expect_equal(tree, run("ssne", bh = TRUE, nn = "exact"))
+  dense <- run(list("bHsSn", beta = 0.5))
+  expect_true(is.matrix(dense))
+  expect_equal(dense, run("bhssne"))
+})
+
 test_that("string and list methods share controls and list options take precedence", {
   X <- matrix(sin(seq_len(144)^2), 24, 6)
   run <- function(method, ...) {
@@ -335,6 +363,7 @@ test_that("inherited and specialized methods honor backend and thread controls",
     list("absne", alpha = 2, lambda = 2),
     list("absne", alpha = 0, lambda = 1),
     list("absne", alpha = 0, lambda = 0),
+    list("rklsne"),
     list("jssne"),
     list("chsne"),
     list("hlsne")

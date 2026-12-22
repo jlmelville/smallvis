@@ -14,7 +14,6 @@ mutual_settings <- function(theta, n_threads) {
   check_mutual_theta(theta)
   list(
     repulsion = "mutual",
-    label = "Mutual tree",
     sums = function(Y, mass_only = FALSE) {
       mutual_cauchy_cpp(Y, theta, mass_only, n_threads)
     }

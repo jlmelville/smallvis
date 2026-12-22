@@ -12,26 +12,12 @@ rklsne <- function(
   lreplace(
     tsne(
       perplexity = perplexity,
+      inp_kernel = inp_kernel,
+      symmetrize = symmetrize,
+      eps = eps,
       use_cpp = use_cpp,
       n_threads = n_threads
     ),
-    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
-      symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      cost <- sne_init(
-        cost,
-        X,
-        perplexity = perplexity,
-        kernel = inp_kernel,
-        symmetrize = symmetrize,
-        normalize = TRUE,
-        verbose = verbose,
-        ret_extra = ret_extra,
-        n_threads = n_threads,
-        use_cpp = use_cpp
-      )
-      cost$eps <- eps
-      cost
-    },
     cache_input = function(cost) {
       P <- cost$P
       eps <- cost$eps
@@ -80,26 +66,11 @@ jssne <- function(
     tsne(
       perplexity = perplexity,
       inp_kernel = inp_kernel,
+      symmetrize = symmetrize,
+      eps = eps,
       use_cpp = use_cpp,
       n_threads = n_threads
     ),
-    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
-      symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      cost <- sne_init(
-        cost,
-        X,
-        perplexity = perplexity,
-        kernel = inp_kernel,
-        symmetrize = symmetrize,
-        normalize = TRUE,
-        verbose = verbose,
-        ret_extra = ret_extra,
-        n_threads = n_threads,
-        use_cpp = use_cpp
-      )
-      cost$eps <- eps
-      cost
-    },
     cache_input = function(cost) {
       P <- cost$P
       eps <- cost$eps
@@ -159,26 +130,11 @@ chsne <- function(
     tsne(
       perplexity = perplexity,
       inp_kernel = inp_kernel,
+      symmetrize = symmetrize,
+      eps = eps,
       use_cpp = use_cpp,
       n_threads = n_threads
     ),
-    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
-      symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      cost <- sne_init(
-        cost,
-        X,
-        perplexity = perplexity,
-        kernel = inp_kernel,
-        symmetrize = symmetrize,
-        normalize = TRUE,
-        verbose = verbose,
-        ret_extra = ret_extra,
-        n_threads = n_threads,
-        use_cpp = use_cpp
-      )
-      cost$eps <- eps
-      cost
-    },
     cache_input = function(cost) {
       P <- cost$P
       cost$P2 <- P * P
@@ -235,26 +191,11 @@ hlsne <- function(
     tsne(
       perplexity = perplexity,
       inp_kernel = inp_kernel,
+      symmetrize = symmetrize,
+      eps = eps,
       use_cpp = use_cpp,
       n_threads = n_threads
     ),
-    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
-      symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      cost <- sne_init(
-        cost,
-        X,
-        perplexity = perplexity,
-        kernel = inp_kernel,
-        symmetrize = symmetrize,
-        normalize = TRUE,
-        verbose = verbose,
-        ret_extra = ret_extra,
-        n_threads = n_threads,
-        use_cpp = use_cpp
-      )
-      cost$eps <- eps
-      cost
-    },
     cache_input = function(cost) {
       cost$sP <- sqrt(cost$P)
       cost

@@ -76,7 +76,6 @@ jse <- function(
       Q <- expQ(
         Y,
         eps = eps,
-        is_symmetric = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads
       )$Q
@@ -148,7 +147,6 @@ sjse <- function(
       Q <- expQ(
         Y,
         cost$eps,
-        is_symmetric = TRUE,
         matrix_normalize = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads

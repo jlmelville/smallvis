@@ -75,7 +75,6 @@ nerv <- function(
       Q <- expQ(
         Y,
         eps,
-        is_symmetric = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads
       )$Q
@@ -149,7 +148,6 @@ snerv <- function(
       Q <- expQ(
         Y,
         eps,
-        is_symmetric = TRUE,
         matrix_normalize = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads
@@ -231,7 +229,6 @@ bnerv <- function(
         Y,
         eps,
         beta = cost$beta,
-        is_symmetric = FALSE,
         use_cpp = use_cpp,
         n_threads = n_threads
       )$Q

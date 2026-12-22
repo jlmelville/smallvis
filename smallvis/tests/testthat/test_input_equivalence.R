@@ -219,7 +219,7 @@ test_that("geodesic MDS supports one non-self neighbor with either input", {
     expect_true(all(is.finite(fit$costs)))
   }
 })
-test_that("dense HLSNE and CETSNE honor the requested graph symmetrization", {
+test_that("dense divergence methods honor the requested graph symmetrization", {
   X <- matrix(sin(seq_len(96)^2), 24)
   Y <- cbind(sin(1:24), cos(1:24))
   affinity <- function(method, symmetrize) {
@@ -238,7 +238,7 @@ test_that("dense HLSNE and CETSNE honor the requested graph symmetrization", {
   symmetric <- affinity("tsne", "symmetric")
   mutual <- affinity("tsne", "mutual")
   expect_gt(max(abs(symmetric - mutual)), 1e-3)
-  for (method in c("hlsne", "cetsne")) {
+  for (method in c("rklsne", "jssne", "chsne", "hlsne", "cetsne")) {
     expect_equal(affinity(method, "symmetric"), symmetric)
     expect_equal(affinity(method, "mutual"), mutual)
     expect_error(affinity(method, "typo"), "arg.*should be one of")

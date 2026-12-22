@@ -1129,22 +1129,12 @@ smallvis_run <- function(
   }
 
   if (!all(is.finite(Y))) {
-    if (is.null(cost_fn$ndim)) {
-      stop("Initial coordinates must be finite", call. = FALSE)
+    label <- if (is.null(cost_fn$ndim)) {
+      "Initial"
+    } else {
+      repulsion_label(cost_fn$repulsion, is_ibumap)
     }
-    if (identical(cost_fn$repulsion, "fft")) {
-      stop("FFT coordinates must be finite", call. = FALSE)
-    }
-    if (identical(cost_fn$repulsion, "hybrid")) {
-      stop("Hybrid coordinates must be finite", call. = FALSE)
-    }
-    if (identical(cost_fn$repulsion, "mutual")) {
-      stop("Mutual tree coordinates must be finite", call. = FALSE)
-    }
-    if (is_ibumap) {
-      stop("ibUMAP coordinates must be finite", call. = FALSE)
-    }
-    stop("Barnes-Hut coordinates must be finite", call. = FALSE)
+    stop(label, " coordinates must be finite", call. = FALSE)
   }
 
   cost <- NA
@@ -1629,19 +1619,11 @@ prepare_smallvis_input <- function(
   }
 
   if (!is.null(cost_fn$ndim) && k != cost_fn$ndim) {
-    if (identical(cost_fn$repulsion, "fft")) {
-      stop("FFT repulsion requires k = 2")
+    label <- repulsion_label(cost_fn$repulsion, is_ibumap_method(method))
+    if (isTRUE(cost_fn$repulsion %in% c("fft", "hybrid"))) {
+      label <- paste(label, "repulsion")
     }
-    if (identical(cost_fn$repulsion, "hybrid")) {
-      stop("Hybrid repulsion requires k = 2")
-    }
-    if (identical(cost_fn$repulsion, "mutual")) {
-      stop("Mutual tree requires k = 2")
-    }
-    if (is_ibumap_method(method)) {
-      stop("ibUMAP requires k = 2")
-    }
-    stop("Barnes-Hut requires k = 2")
+    stop(label, " requires k = 2")
   }
 
   if (methods::is(pca, "character") && pca == "whiten") {
@@ -1710,228 +1692,6 @@ prepare_smallvis_input <- function(
     n_threads = n_threads
   )
 }
-
-create_cost <- function(
-  method,
-  perplexity,
-  eps,
-  n_threads,
-  use_cpp,
-  theta,
-  inp_kernel,
-  nn,
-  bh,
-  supplied = character(),
-  warn_unused = TRUE
-) {
-  method_names <- c(
-    "tsne",
-    "largevis",
-    "umap",
-    "ibumap",
-    "tumap",
-    "ntumap",
-    "mmds",
-    "gmmds",
-    "asne",
-    "ssne",
-    "wtsne",
-    "wssne",
-    "hssne",
-    "ee",
-    "nerv",
-    "snerv",
-    "jse",
-    "sjse",
-    "smmds",
-    "sammon",
-    "tasne",
-    "trmsne",
-    "trsrsne",
-    "tmsne",
-    "arsrsne",
-    "rsrjse",
-    "rsrnerv",
-    "btsne",
-    "bssne",
-    "basne",
-    "btasne",
-    "bnerv",
-    "ballmmds",
-    "knnmmds",
-    "dhssne",
-    "pstsne",
-    "tsneu",
-    "skdtsne",
-    "usne",
-    "cetsne",
-    "tee",
-    "absne",
-    "chsne",
-    "hlsne",
-    "rklsne",
-    "jssne",
-    "gsne",
-    "abssne",
-    "bhssne"
-  )
-  methodlist <- list()
-  custom <- is.function(method)
-  if (custom) {
-    fn <- method
-  } else {
-    if (is.list(method)) {
-      if (
-        length(method) == 0 ||
-          !is.character(method[[1]]) ||
-          length(method[[1]]) != 1 ||
-          is.na(method[[1]])
-      ) {
-        stop("Method list must start with one method name")
-      }
-      methodlist <- method
-      method <- methodlist[[1]]
-      methodlist[[1]] <- NULL
-      if (
-        length(methodlist) &&
-          (is.null(names(methodlist)) ||
-            anyNA(names(methodlist)) ||
-            any(names(methodlist) == "") ||
-            anyDuplicated(names(methodlist)))
-      ) {
-        stop("Method options must have unique names")
-      }
-    }
-    method <- match.arg(tolower(method), method_names)
-    bh_methods <- c(
-      "tsne",
-      "ssne",
-      "hssne",
-      "dhssne",
-      "snerv",
-      "rklsne",
-      "tee",
-      "largevis",
-      "umap",
-      "tumap",
-      "jssne",
-      "hlsne",
-      "chsne"
-    )
-    if (method %in% bh_methods && "repulsion" %in% names(methodlist)) {
-      repulsion <- methodlist$repulsion
-      if (
-        !is.character(repulsion) ||
-          length(repulsion) != 1L ||
-          !repulsion %in% c("exact", "bh", "fft", "mutual", "hybrid")
-      ) {
-        stop("repulsion must be 'exact', 'bh', 'fft', 'mutual', or 'hybrid'")
-      }
-      if (!is.logical(bh) || length(bh) != 1L || is.na(bh)) {
-        stop("bh must be TRUE or FALSE")
-      }
-      if (bh && repulsion != "bh") {
-        stop("bh = TRUE conflicts with repulsion = '", repulsion, "'")
-      }
-      if (
-        !repulsion %in% c("bh", "mutual", "hybrid") &&
-          (!is.null(methodlist$theta) ||
-            ("theta" %in% supplied && !is.null(theta)))
-      ) {
-        stop("theta applies only to repulsion = 'bh', 'mutual', or 'hybrid'")
-      }
-      methodlist$repulsion <- NULL
-      bh <- repulsion == "bh"
-      if (repulsion == "hybrid" && method != "tsne") {
-        stop("Hybrid repulsion supports only t-SNE")
-      }
-      if (
-        repulsion == "mutual" &&
-          !method %in% c("tsne", "tee", "jssne", "hlsne", "chsne", "umap")
-      ) {
-        stop(
-          "Mutual tree repulsion supports tsne, tee, jssne, hlsne, chsne and umap"
-        )
-      }
-      if (repulsion %in% c("mutual", "hybrid")) {
-        # Let the mutual constructor supply its own opening threshold.
-        if (!"theta" %in% supplied) theta <- NULL
-      }
-      if (repulsion %in% c("fft", "mutual", "hybrid")) {
-        method <- paste0(repulsion, "_", method)
-      }
-    }
-    if (bh) {
-      if (!method %in% bh_methods) {
-        quoted <- sprintf("'%s'", bh_methods)
-        stop(
-          "Barnes-Hut is only supported for ",
-          paste(utils::head(quoted, -1), collapse = ", "),
-          ", and ",
-          utils::tail(quoted, 1)
-        )
-      }
-      # bhssne already names the bandwidth-scaled HSSNE method.
-      method <- if (method == "ssne") "bh_ssne" else paste0("bh", method)
-    }
-    fn <- get(method, envir = environment(create_cost), inherits = FALSE)
-  }
-
-  param_names <- names(formals(fn))
-  unknown <- setdiff(names(methodlist), param_names)
-  if (length(unknown)) {
-    stop("Unknown method option: ", paste(unknown, collapse = ", "))
-  }
-  shared <- list(
-    perplexity = perplexity,
-    k = perplexity,
-    eps = eps,
-    n_threads = n_threads,
-    use_cpp = use_cpp,
-    theta = theta,
-    inp_kernel = inp_kernel,
-    nn = nn
-  )
-  if (custom) {
-    shared <- shared[intersect(names(shared), c("perplexity", "k", supplied))]
-  }
-  unused <- character()
-  if (!custom && warn_unused) {
-    explicit <- intersect(c("inp_kernel", "nn", "theta"), supplied)
-    unused <- setdiff(names(remove_nulls(shared[explicit])), param_names)
-  }
-  # NULL input controls leave the constructor's own kernel and NN defaults.
-  shared <- remove_nulls(shared[intersect(names(shared), param_names)])
-  methodlist <- lmerge(methodlist, shared)
-  precomputed <- !custom &&
-    method %in% c("umap", "bhumap", "fft_umap", "mutual_umap", "ibumap") &&
-    identical(methodlist$inp_kernel, "precomputed")
-  if (precomputed) {
-    methodlist$inp_kernel <- "skd"
-  }
-  cost <- do.call(fn, methodlist)
-  if (length(unused)) {
-    warning(
-      "Method '",
-      method,
-      "' ignores ",
-      paste(unused, collapse = ", "),
-      call. = FALSE
-    )
-  }
-  if (precomputed) {
-    cost$precomputed_graph <- TRUE
-  }
-  cost$smallvis_controls <- methodlist[intersect(
-    names(methodlist),
-    c("perplexity", "use_cpp", "n_threads")
-  )]
-  if (is.null(cost$smallvis_controls$perplexity)) {
-    cost$smallvis_controls$perplexity <- methodlist$k
-  }
-  invisible(cost)
-}
-
 
 # Result Export -----------------------------------------------------------
 

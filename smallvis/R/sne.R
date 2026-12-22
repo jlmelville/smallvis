@@ -110,7 +110,6 @@ bhtsne <- function(
           eps = eps,
           n_threads = n_threads
         )
-      # browser()
       cost
     },
     gr = function(cost, Y) {
@@ -124,7 +123,6 @@ bhtsne <- function(
         eps = eps,
         n_threads = n_threads
       )
-      # browser()
       cost$G <- 4 * cost$G
       cost
     }
@@ -195,7 +193,6 @@ ssne <- function(
       cost$Q <- expQ(
         Y,
         cost$eps,
-        is_symmetric = TRUE,
         matrix_normalize = TRUE,
         use_cpp = use_cpp,
         n_threads = n_threads
@@ -251,7 +248,6 @@ asne <- function(
       cost$Q <- expQ(
         Y,
         eps = cost$eps,
-        is_symmetric = FALSE,
         use_cpp = use_cpp,
         n_threads = n_threads
       )$Q
@@ -855,25 +851,14 @@ cetsne <- function(
   use_cpp = FALSE
 ) {
   lreplace(
-    tsne(perplexity, use_cpp = use_cpp, n_threads = n_threads),
-    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
-      symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      cost <- sne_init(
-        cost,
-        X,
-        perplexity = perplexity,
-        kernel = inp_kernel,
-        symmetrize = symmetrize,
-        normalize = TRUE,
-        verbose = verbose,
-        ret_extra = ret_extra,
-        n_threads = n_threads,
-        use_cpp = use_cpp
-      )
-
-      cost$eps <- eps
-      cost
-    },
+    tsne(
+      perplexity = perplexity,
+      inp_kernel = inp_kernel,
+      symmetrize = symmetrize,
+      eps = eps,
+      use_cpp = use_cpp,
+      n_threads = n_threads
+    ),
     cache_input = function(cost) {
       P <- cost$P
       eps <- cost$eps
@@ -1095,7 +1080,6 @@ basne <- function(
         Y,
         eps = cost$eps,
         beta = cost$beta,
-        is_symmetric = FALSE,
         use_cpp = use_cpp,
         n_threads = n_threads
       )$Q

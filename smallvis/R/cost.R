@@ -45,7 +45,6 @@ expQ <- function(
   eps = .Machine$double.eps,
   beta = NULL,
   A = NULL,
-  is_symmetric = FALSE,
   matrix_normalize = FALSE,
   use_cpp = FALSE,
   n_threads = 1
