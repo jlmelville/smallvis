@@ -8,8 +8,11 @@ Most methods use quadratic time and memory and suit small datasets. Barnes-Hut a
 use sparse neighbor affinities for larger datasets in two dimensions. Both support t-SNE, SSNE,
 HSSNE, dynamic HSSNE, SNeRV, reverse-KL SNE, t-distributed elastic embedding, LargeVis, UMAP,
 t-UMAP, Jensen-Shannon SNE, Hellinger SNE, and chi-squared SNE. A mutual tree is also available
-for t-SNE, TEE, JSSNE, HLSNE, and CHSNE. Select it with
-`method = list("tsne", repulsion = "mutual")`. Its opening threshold defaults to 0.35.
+for t-SNE, TEE, JSSNE, HLSNE, CHSNE and UMAP. Select it for t-SNE with
+`method = list("tsne", repulsion = "mutual")`. For hybrid t-SNE, set
+`repulsion = "hybrid"` to choose between the mutual tree and the FFT grid at each full evaluation.
+See [repulsion options](https://jlmelville.github.io/smallvis/package/reference/smallvis_repulsion.html)
+for thresholds, memory limits and reuse settings.
 For a large t-SNE fit with saved
 neighbors and the optional zufft package installed, use
 `method = list("tsne", repulsion = "fft", fft_backend = "zufft")`.
@@ -44,6 +47,11 @@ embedding <- smallvis(
 )
 plot(embedding, col = as.integer(iris$Species), pch = 19)
 ```
+
+Dense t-SNE uses R by default. To try the compiled calibration and gradient calculations,
+add `use_cpp = TRUE` to the call above. See the
+[native acceleration example](https://jlmelville.github.io/smallvis/package/articles/barnes-hut.html#accelerate-a-dense-calculation)
+for thread settings.
 
 Set `ret_extra = TRUE` to return a list containing the embedding in `Y`, costs, and other diagnostics.
 Use `smallvis_rep()` to select the lowest-cost embedding from repeated random starts, or

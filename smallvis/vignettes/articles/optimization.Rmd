@@ -35,7 +35,7 @@ dim(largevis_fit)
 The package implements the LargeVis and UMAP cost functions with its own optimization machinery.
 These runs are different from the original algorithms' sampled stochastic optimization procedures.
 The [LargeVis](largevis.html) and [UMAP](umap.html) articles examine those differences; the
-[method-specific options](../reference/smallvis.html#method-specific-options) reference lists the
+[method-specific options](../reference/smallvis_methods.html#method-specific-options) reference lists the
 available controls.
 
 ## Change the optimizer
@@ -65,7 +65,7 @@ such as Adam or the default delta-bar-delta. The former uses approximate forces;
 alpha between steps, invalidating the objective data retained by function-based optimizers.
 Use `hssne` when you want to optimize at a fixed alpha with a line search.
 
-The [alternative optimizers](../reference/smallvis.html#alternative-optimizers) reference gives the
+The [alternative optimizers](../reference/smallvis_optimizers.html) reference gives the
 supported settings. Longer experiments compare [L-BFGS](opt.html),
 [conjugate gradient](cg.html), [spectral directions](specd.html), and
 [gradient-based adaptive updates](sgd.html).

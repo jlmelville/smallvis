@@ -1,384 +1,30 @@
 #' Dimensionality Reduction via Neighbor Embedding
 #'
+#' @description
 #' Carry out dimensionality reduction of a (small) dataset using one of a
 #' variety of neighbor embedding methods.
 #'
-#' Currently supported embedding methods, which can be used as an argument
-#' to the \code{method} parameter are:
-#' \itemize{
-#'   \item \code{"tsne"} t-Distributed Stochastic Neighbor Embedding
-#'   (van der Maaten and Hinton, 2008).
-#'   \item Barnes-Hut t-SNE (van der Maaten, 2014), selected with
-#'   \code{method = "tsne", bh = TRUE}.
-#'   \item FFT t-SNE (Linderman et al., 2019), selected with
-#'   \code{method = list("tsne", repulsion = "fft")}.
-#'   \item \code{"largevis"} the cost function of the LargeVis algorithm
-#'   (Tang et al, 2016). Input affinities are calculated and symmetrized using
-#'   the same perplexity calibration method as t-SNE. Use
-#'   \code{normalize = FALSE} to leave them unnormalized.
-#'   \item \code{"umap"} the cost function the UMAP method (McInnes, 2017).
-#'   UMAP uses unnormalized input weights, which are calibrated via
-#'   smoothed k-nearest-neighbor distances,
-#'   rather than perplexity (the procedure is similar, however). The value
-#'   of k is controlled by the \code{perplexity} parameter.
-#'   \item \code{"ibumap"} synchronous ibUMAP in two dimensions. It uses
-#'   scheduled positive edges and, by default, a capped, degree-weighted repulsive field
-#'   (Chen et al., \url{https://arxiv.org/abs/2610.01445v1}).
-#'   Defaults are 15 neighbors, a normalized Laplacian start scaled to unit
-#'   standard deviation, and 200 updates starting at learning rate 1.
-#'   \item \code{"tumap"} Like UMAP, except the output weight function is the
-#'   t-distribution with one degree of freedom, like t-SNE and LargeVis. This
-#'   simplifies the gradient calculation compared to UMAP, so it runs faster.
-#'   \item \code{"mmds"} Metric Multidimensional Scaling (Borg and Groenen,
-#'   2005), which minimizes stress, the sum of squared differences between
-#'   input and output distances.
-#'   \item \code{"sammon"} Sammon mapping weights each squared difference by
-#'   \code{1 / (d + eps)}, where \code{d} is the input distance. At least one input
-#'   distance must be positive. Duplicate points require positive \code{eps}
-#'   and receive large weights when it is small. If optimization diverges,
-#'   try starting duplicates together or increasing \code{eps}.
-#'   \item \code{"gmmds"} Replaces the input Euclidean distances in
-#'   \code{"mmds"} with geodesic distances calculated using k-nearest-neighbors,
-#'   in the style of ISOMAP (Tenenbaum and co-workers, 2000). The value of
-#'   k is set by the \code{perplexity} parameter or method option \code{k}.
-#'   It counts non-self neighbors and may be any integer from 1 to the number
-#'   of observations minus 1. The graph includes an undirected edge when either
-#'   observation selects the other. Tied neighbor identities may differ between
-#'   coordinate and distance input.
-#'   \item \code{"asne"} The original asymmetric Stochastic Neighbor Embedding
-#'   method of Roweis and Hinton (2002).
-#'   \item \code{"ssne"} The symmetric SNE method of Cook and co-workers (2007).
-#'   \item \code{"hssne"} The heavy-tailed symmetric SNE method of Yang and
-#'   co-workers (2009).
-#'   \item \code{"wtsne"} The weighted t-SNE Method of Yang and co-workers
-#'   (2014). The importance matrix used is the degree centrality (column sums)
-#'   of the normalized input weight matrix.
-#'   \item \code{"ee"} The Elastic Embedding method of Carreira-Perpinan (2010).
-#'   \item \code{"tee"} A t-distributed version of Elastic Embedding (see the
-#'   documentation at \url{https://jlmelville.github.io/smallvis/tee.html} for a
-#'   description).
-#'   \item \code{"nerv"} The Neighbor Retrieval Visualizer method of Venna
-#'   and co-workers (2010). This version differs from the presentation in Venna
-#'   and co-workers (2010), in that it does not use the precision values
-#'   determined from the perplexity calibration in the output kernel functon,
-#'   which seems to reflect its presentation in later publications, see e.g.
-#'   Yang and co-workers (2014). If you really want the version from Venna and
-#'   co-workers, use method \code{"bnerv"}.
-#'   \item \code{"snerv"} Symmetric NeRV with globally normalized Gaussian
-#'   output affinities.
-#'   \item \code{"jse"} The Jensen-Shannon Embedding method of Lee and
-#'   co-workers (2013).
-#'   \item \code{"absne"} The alpha-beta SNE method of Narayan and co-workers
-#'   (2015).
-#'   \item \code{"chsne"} The chi-squared divergence version of t-SNE
-#'   (Im and co-workers, 2018).
-#'   \item \code{"hlsne"} The Hellinger distance divergence version of t-SNE
-#'   (Im and co-workers, 2018).
-#'   \item \code{"rklsne"} The reverse Kullback-Leibler divergence version of
-#'   t-SNE (Im and co-workers, 2018).
-#'   \item \code{"jssne"} The Jensen-Shannon divergence version of t-SNE (Im and
-#'   co-workers, 2018).
-#'   \item \code{"gsne"}, The global SNE (g-SNE) method of Zhou and Sharpee
-#'   (2018).
+#' Choose the objective with \code{method} and the optimizer with \code{opt}.
+#' For example, \code{method = list("tsne", repulsion = "fft")} changes how
+#' t-SNE computes repulsion. The default is an all-pairs calculation.
+#'
+#' \tabular{ll}{
+#'   \strong{Repulsion} \tab \strong{Calculation for t-SNE}\cr
+#'   \code{"exact"} \tab All pairs\cr
+#'   \code{"bh"} \tab Barnes-Hut tree\cr
+#'   \code{"fft"} \tab Interpolation on a grid\cr
+#'   \code{"mutual"} \tab Pairs of tree cells\cr
+#'   \code{"hybrid"} \tab FFT or mutual tree, chosen by grid size
 #' }
 #'
-#' By default, these methods use dense input affinities and gradients.
-#' For t-SNE, SSNE, HSSNE, dynamic HSSNE, SNeRV, TEE, LargeVis, UMAP, t-UMAP,
-#' Jensen-Shannon SNE, Hellinger SNE, and chi-squared SNE, \code{bh = TRUE}
-#' approximates repulsive interactions.
-#' Neighbor input kernels can use approximate neighbor search.
+#' The four approximations use two output dimensions. They also change the
+#' default input kernel. To compare them on the same neighbors and starting
+#' coordinates, see the example in \code{\link{smallvis_repulsion}}.
+#' That topic lists supported methods, memory limits and reuse options.
 #'
-#' @section Method-specific options:
-#'
-#' Some of these methods require the use of extra parameters. To avoid
-#' cluttering up the \code{smallvis} function interface, default values are
-#' used. To control these, instead of passing a name to the \code{method}
-#' parameter, pass a list. The first element is the name of the method you wish
-#' to use. Subsequent elements must be named values specifying the parameters.
-#'
-#' Some parameters are available for all (nor nearly all) methods.
-#'
-#' \itemize{
-#'    \item{\code{inp_kernel}} the input kernel function. Can be one of:
-#'       \code{"gauss"} (the default), \code{"exp"} or \code{"knn"}.
-#'       \code{"exp"} uses unsquared distances to calculate similarities and is
-#'       not the usual literature function, but matches the implementation
-#'       in the \pkg{tsne} package (and probably doesn't matter very much).
-#'       \code{"knn"} uses the symmetric k-nearest neighbors graph with
-#'       element (i, j) being set to one if i is one of j's k-nearest
-#'       neighbors or vice versa. Other elements are set to zero. Note that no
-#'       sparsification is carried out with this kernel, so there are no
-#'       memory or performance improvements to be had with this setting.
-#'       \code{"skd"} uses the smooth knn distances method as used by UMAP.
-#'    \item{\code{symmetrize}} the type of symmetrization, used by symmetric
-#'       methods only. Can be one of:
-#'       \code{"symmetric"} symmetric nearest neighbor style, by arithmetic
-#'       averaging, as in t-SNE.
-#'       \code{"fuzzy"} symmetrization by fuzzy set union as used in UMAP.
-#'       \code{"mutual"} mutual nearest neighbor style as suggested by Schubert
-#'       and Gertz (2017).
-#' }
-#'
-#' \itemize{
-#'    \item \code{"LargeVis"}
-#'    \itemize{
-#'    \item{\code{gamma}} Weighting term for the repulsive versus attractive
-#'     forces. Default is \code{1}. The implementation by the creators of
-#'     LargeVis uses a default \code{gamma = 7}, but note that this is for
-#'     stochastic gradient descent with limited sampling of the repulsive
-#'     contributions so it's unlikely to be a good choice with the
-#'     implementation used in this package.
-#'    \item{\code{gr_eps}} Epsilon used in the gradient to prevent
-#'     division by zero. Default is \code{0.1}.
-#'    }
-#'    \item \code{"UMAP"}
-#'    \itemize{
-#'    \item{\code{gr_eps}} Epsilon used in the gradient to prevent
-#'     division by zero. Default is \code{0.1}.
-#'    \item{\code{spread}} Parameter controlling the output kernel function.
-#'     Controls the length over which the output kernel decays from 1 to 0.
-#'     Default is \code{1}.
-#'    \item{\code{min_dist}} Parameter controlling the output kernel function.
-#'     According to the UMAP documentation, controls "how tightly the embedding
-#'     is allowed compress points together. Larger values ensure embedded
-#'     points are more evenly distributed, while smaller values allow the
-#'     algorithm to optimise more accurately with regard to local structure.
-#'     Sensible values are in the range 0.001 to 0.5". Default is \code{0.001}.
-#'    \item{\code{negative_sample_rate}} A nonnegative rate (e.g. 5) selects the
-#'     expected negative-sampling update. For head i the weight on uniform
-#'     repulsion from all points is rate times its weighted degree divided by
-#'     twice the number of observations. Positive edges move both endpoints.
-#'     Uses Python UMAP's radial attraction and its 0.001-stabilized repulsion
-#'     before clipping. Updates are synchronous and have no per-draw clipping.
-#'     Applies to exact, Barnes-Hut, FFT and mutual-tree repulsion. The default NULL uses
-#'     the fuzzy cross-entropy formulation with its usual gr_eps.
-#'    }
-#'    \item \code{"ibumap"}
-#'    \itemize{
-#'    \item{\code{kernel}} The output kernel. \code{"umap"} (default) uses
-#'    the ibUMAP forces. \code{"cauchy-odds"} uses Cauchy odds \code{1/(1+s)}
-#'    for squared distance \code{s}, giving affinity \code{1/(2+s)}.
-#'    Both the attractive and repulsive forces use this affinity.
-#'    \item{\code{repulsion}} \code{"fft"} (default) or \code{"exact"}.
-#'    \item{\code{fft_backend}} \code{"stats"} (default), \code{"fftwtools"},
-#'    or \code{"zufft"} for single-bin interpolation. \code{"zufft-bilinear"}
-#'    interpolates on half the adaptive box count per axis.
-#'    \item{\code{repulsion_schedule}} \code{"constant"} weights each head by
-#'    its pruned graph degree. \code{"event"} uses the current positive event count.
-#'    \item{\code{negative_sample_rate}} Effective number of negatives. Defaults
-#'    to 5 for \code{"umap"} and 20 for \code{"cauchy-odds"}.
-#'    \item{\code{repulsion_strength}} Repulsive kernel multiplier (default 1).
-#'    The \code{"umap"} kernel caps the resulting coefficient at 4.
-#'    \item{\code{a}, \code{b}} Positive curve parameters for \code{kernel = "umap"}.
-#'    Defaults correspond to spread 1 and minimum distance 0.1.
-#'    }
-#'    ibUMAP uses a linearly decaying learning rate. Select \code{opt = "steepd"}
-#'    (default) or supply e.g. \code{opt = list("nag", eta = 0.1, mu = 0.9)}.
-#'    With either optimizer, \code{scale_grad} sets the RMS of the combined,
-#'    clipped direction before applying the learning rate and any momentum.
-#'    Its output preserves the coordinate frame of the final update.
-#'    Both ibUMAP and ordinary UMAP with a negative sample rate omit scalar
-#'    costs. Their epoch callbacks receive NA for cost.
-#'    \item \code{"tUMAP"}
-#'    \itemize{
-#'    \item{\code{gr_eps}} Epsilon used in the gradient to prevent
-#'     division by zero. Default is \code{0.1}.
-#'    }
-#'    \item \code{"HSSNE"}
-#'    \itemize{
-#'    \item{\code{alpha}} Heavy-tailedness parameter, a nonnegative numeric scalar.
-#'    Increasing this value increases the amount of stretching that occurs in
-#'    the output weighting function. A value of 0 performs like method
-#'    \code{"SSNE"}, and a value of 1 performs like method \code{"TSNE"}.
-#'    The exact Gaussian calculation at zero scores unfloored output
-#'    probabilities in log space.
-#'    Default is \code{0.5}.
-#'    }
-#'    \item \code{"EE"}
-#'    \itemize{
-#'    \item{\code{lambda}} Weighting term for the repulsive versus attractive
-#'     forces. Default is \code{100}.
-#'    }
-#'    \item \code{"tEE"}
-#'    \itemize{
-#'    \item{\code{lambda}} Finite positive repulsion weight. Default is
-#'     \code{0.01}. The cost is the I-divergence from the input weights to
-#'     \code{lambda} times the output weights, divided by the sum of the
-#'     input weights.
-#'    }
-#'    \item \code{"NeRV"}
-#'    \itemize{
-#'    \item{\code{lambda}} Weighting term for relative cost of false positive
-#'    versus false negatives (in terms of output distances). Should be a value
-#'    between 0 and 1. Setting to 1 performs like method \code{"ASNE"}. Default
-#'    is \code{0.9} based on work in Yang and co-workers (2015).
-#'    }
-#'    \item \code{"SNeRV"}
-#'    \itemize{
-#'    \item{\code{lambda}} Weight on the forward KL term, between 0 and 1.
-#'    Default is \code{0.9}.
-#'    }
-#'    \item \code{"JSE"}
-#'    \itemize{
-#'    \item{\code{kappa}} Weighting term for the combination of KL divergences
-#'    used in the JSE cost function. Should be a value between 0 and 1. Setting
-#'    to 0 performs like method \code{"ASNE"}. Setting to 1 performs like
-#'    method \code{"NeRV"} with its \code{lambda} parameter set to \code{0}.
-#'    Yes, that's confusing. The default is \code{0.5}.
-#'    }
-#'    \item \code{"ABSNE"}
-#'    \itemize{
-#'    \item{\code{alpha}} Alpha value for the alpha-beta divergence. Set
-#'    \code{alpha < 1} to produce more smaller, finer-grained clusters, and
-#'    \code{alpha > 1} to produce fewer, larger clusters, with more emphasis
-#'    on global structure. Default is \code{1.0}, to give t-SNE-like behavior.
-#'    \item{\code{lambda}} Sum of alpha + beta, where beta is the beta value
-#'    for the alpha-beta divergence. Set \code{lambda < 1} to increase cluster
-#'    separation, and \code{lambda > 1} to decrease cluster separation.
-#'    Default is \code{1.0}, to give t-SNE-like behavior.
-#'    }
-#'    \item \code{"gsne"}
-#'    \itemize{
-#'    \item{\code{lambda}} Weighting factor to put increasing emphasis on
-#'    preserving global similarities. Set to \code{0} to get t-SNE (no
-#'    extra emphasis on global structure), and to \code{1.0} to get equal
-#'    weighting between the local and global divergences. Default is \code{1.0}.
-#'    }
-#' }
-#'
-#' The examples demonstrate how to use \code{method} with these optional
-#' parameters.
-#'
-#' @section Repulsion methods:
-#'
-#' Use \code{method = list("tsne", repulsion = ...)} to select \code{"exact"}
-#' (the default all-pairs calculation), \code{"bh"} (Barnes-Hut), or
-#' \code{"fft"} (FFT interpolation). The selector also works with
-#' \code{"tee"}, \code{"jssne"}, \code{"hlsne"}, \code{"chsne"},
-#' \code{"hssne"}, \code{"dhssne"}, \code{"ssne"}, \code{"snerv"},
-#' \code{"rklsne"}, \code{"largevis"}, \code{"tumap"}, and \code{"umap"}.
-#'
-#' For two-dimensional t-SNE, TEE, JSSNE, HLSNE, and CHSNE,
-#' \code{repulsion = "mutual"} selects the hard mutual tree. It evaluates
-#' each pair of cells once, using a second-order expansion for sufficiently
-#' compact cells relative to the local Cauchy length scale. The threshold defaults to
-#' \code{theta = 0.35}. Opening a cell pair can cause a small jump in the
-#' approximate force as the coordinates move. With multiple workers, cell pairs are divided
-#' among workers with private force and mass accumulators, then combined in a
-#' fixed order. Tree construction and field propagation are serial.
-#' \code{n_threads} also applies to neighbor calibration and sparse gradients.
-#'
-#' Two-dimensional UMAP also supports \code{repulsion = "mutual"}, with or
-#' without \code{negative_sample_rate}. The default is \code{theta = 0.5}.
-#' A cell pair is summarized when the sum of its radii is smaller than
-#' \code{theta} times the distance between its centroids. Set \code{theta = 0}
-#' for direct pairwise sums.
-#'
-#' For mutual-tree t-SNE, set \code{rebuild_interval = 4} in the method list
-#' to rebuild on gradient updates 1, 5, 9, and so on. Between rebuilds, the
-#' tree keeps its cell membership and recomputes each cell's geometry from
-#' the current coordinates. This saves construction time but can change the
-#' approximate forces and final embedding. Larger intervals can also slow
-#' traversal when points move rapidly. The default of 1 rebuilds on every
-#' gradient. Intervals greater than 1 require a gradient-only optimizer such
-#' as \code{"dbd"}. Scores always use a fresh tree.
-#'
-#' Mutual-tree UMAP uses the same \code{rebuild_interval} (default 1).
-#' Its \code{refit_after} option sets the number of initial gradient updates
-#' that rebuild every time (default 100). For example, with
-#' \code{refit_after = 100} and \code{rebuild_interval = 4}, updates 1 through
-#' 100 each rebuild. The periodic cycle builds on updates 101, 105, and so
-#' on, refitting the tree on the three intervening updates. Set
-#' \code{refit_after = 0} to start the cycle on update 1.
-#'
-#' For two-dimensional t-SNE, \code{repulsion = "hybrid"} uses zufft when
-#' the padded FFT grid has at most 14 cells per point and at most four
-#' million cells in total. Otherwise it uses the mutual tree. Each full
-#' repulsion evaluation and score uses the current coordinates to choose
-#' the evaluator. The fit releases its FFT workspace when it switches to
-#' the tree and can switch back if the grid shrinks. Without \pkg{zufft} it
-#' uses the mutual tree throughout. Both evaluators honor \code{n_threads}.
-#' The FFT stage accepts \code{grid_interval}, \code{fft_reuse},
-#' \code{fft_kernel_cache}, and \code{fft_normalization}, and
-#' the tree stage accepts \code{theta} (default 0.35) and
-#' \code{rebuild_interval} (default 1). With \code{rebuild_interval = 4},
-#' the fit rebuilds on tree gradients 1, 5, 9, and so on.
-#' An FFT gradient ends that cycle. Scores use a fresh tree when routed to
-#' the tree and leave the gradient schedule unchanged. Use a gradient-only
-#' optimizer such as the default \code{"dbd"}.
-#'
-#' For faster approximate updates, use
-#' \code{method = list("tsne", repulsion = "hybrid", repulsion_reuse = TRUE)}.
-#' The default is \code{FALSE}. With reuse, the first 20 updates use full
-#' repulsion. Starting on update 21, the fit refreshes it every second update
-#' during early exaggeration and every third update otherwise. A change in
-#' exaggeration starts a new cycle with a full evaluation. Between refreshes,
-#' the fit recomputes attraction and the repulsion between neighbors linked
-#' by nonzero input affinities. It holds the remaining repulsion and the
-#' normalizing constant fixed. Only full tree gradients advance the rebuild
-#' cycle. Scores still use the current coordinates. Reuse can change the
-#' optimization path and the final embedding.
-#'
-#' \code{bh = TRUE} selects Barnes-Hut and conflicts with any other explicit
-#' repulsion choice. With either tree, \code{theta = 0} directly sums all
-#' repulsive interactions for the chosen input affinities.
-#'
-#' Repulsion controls the output calculation. Use \code{inp_kernel} and
-#' \code{neighbors} to control the input affinities. Exact t-SNE defaults to
-#' \code{"gaussian"}. The tree and FFT methods default to \code{"nngaussian"}
-#' and approximate neighbor search, except UMAP, which uses \code{"skd"}.
-#' To compare repulsion methods on the same affinities, set \code{inp_kernel}
-#' and supply the same neighbors to each.
-#'
-#' With UMAP or ibUMAP, \code{inp_kernel = "precomputed"} takes a symmetric,
-#' square sparse fuzzy membership matrix as \code{X}, with a zero diagonal
-#' and weights in [0, 1]. Supply the same \code{Y_init} matrix to compare
-#' layouts from identical graphs and starts.
-#'
-#' FFT requires two output dimensions and a gradient-only optimizer such as
-#' the default \code{"dbd"}. Methods with a scalar objective report its approximation.
-#' FFT sparse edge calculations run in native code and use \code{n_threads}.
-#' SSNE, HSSNE, dynamic HSSNE, SNeRV, and reverse-KL SNE use exact repulsion
-#' if the off-diagonal normalization is too small to resolve on the FFT grid.
-#' LargeVis, t-UMAP, and UMAP smooth the kernel for the grid and add a direct
-#' correction for nearby pairs. The correction can take longer in crowded
-#' layouts.
-#' The following options go in the \code{method} list:
-#' \describe{
-#'   \item{\code{fft_backend}}{\code{"stats"} (default) uses
-#'   \code{\link[stats]{fft}}. \code{"fftwtools"} uses the optional
-#'   \pkg{fftwtools} package. \code{"zufft"} uses real-valued transforms
-#'   from the optional \pkg{zufft} package and uses \code{n_threads}
-#'   to set the number of FFT workers, with a minimum of one. For t-SNE,
-#'   smallvis spreads and interpolates the fields in compiled code and reuses
-#'   the FFT buffers across iterations.}
-#'   \item{\code{grid_interval}}{A finite positive target grid cell width in
-#'   embedding units, default 1. The cell width is based on at least 50 cells
-#'   across the full coordinate range. Each axis retains only the occupied
-#'   range, with three interpolation nodes per axis in each cell. Increasing
-#'   the interval can reduce grid work at the cost of accuracy. Each FFT axis
-#'   is padded to a fast size without moving the interpolation nodes. With
-#'   \code{repulsion = "fft"}, the fit stops before allocating a padded grid
-#'   larger than four million cells.}
-#'   \item{\code{fft_reuse}}{Whether to retain source transforms used by more
-#'   than one kernel within an evaluation. With \code{NULL} (default), reuse
-#'   is enabled for SNeRV, reverse-KL SNE, and t-SNE with
-#'   \code{fft_backend = "zufft"}. The zufft t-SNE path reuses the unit-charge
-#'   spectrum in its existing FFT buffers. Set \code{FALSE} to disable reuse,
-#'   which can save memory on other FFT paths.}
-#'   \item{\code{fft_kernel_cache}}{For zufft t-SNE, set \code{TRUE} to
-#'   blend cached kernel spectra at the two log-spaced widths bracketing the
-#'   grid width (64 levels per octave). The default, \code{FALSE}, computes
-#'   spectra at the exact grid width.
-#'   This option also applies to the FFT stage of hybrid t-SNE.}
-#'   \item{\code{fft_normalization}}{For zufft t-SNE, \code{"parseval"}
-#'   (default) estimates the normalizer from the Cauchy kernel spectrum.
-#'   Set \code{"three-field"} to estimate it from the three squared-Cauchy
-#'   fields used for repulsion. This saves a kernel transform on uncached
-#'   gradient calls and can change the approximate gradient and final layout.
-#'   Score-only calls also compute the three fields and can take longer.
-#'   This option applies to the FFT stage of hybrid t-SNE as well.}
-#' }
+#' See \code{\link{smallvis_methods}} for method options and a custom
+#' objective with a gradient check. See \code{\link{smallvis_optimizers}}
+#' for learning rate schedules and optimizers from \pkg{mize}.
 #'
 #' @section Output initialization:
 #'
@@ -474,7 +120,7 @@
 #' terminate early if the estimate of intrinsic dimensionality is judged to be
 #' getting worse. It is recommended to provide the candidate perplexities in
 #' increasing order. For more details on IDP, see
-#' \url{https://jlmelville.github.io/smallvis/idp.html}.
+#' \url{https://jlmelville.github.io/smallvis/package/articles/idp.html}.
 #'
 #' @section Multiscale perplexities:
 #'
@@ -502,154 +148,6 @@
 #' extra data associated with a specific perplexity (e.g. input bandwidths, raw
 #' affinity degree centralities, intrinsic dimensionality) will not be returned.
 #' Degree centrality of the averaged P matrix is available as \code{"pdeg"}.
-#'
-#' @section Alternative optimizers:
-#'
-#' Instead of the delta-bar-delta optimizer used in t-SNE, other optimizers can
-#' be used, by passing a list to the \code{opt} parameter. The first item
-#' is the name of the optimizer. Subsequent items should be named values of
-#' the parameters specific to that optimizer.
-#'
-#' For built-in gradient-only optimizers with a learning rate, \code{eta}
-#' in this list can be a number, \code{"openTSNE"}, or a function of the
-#' update number (starting at 1). The function must return one finite,
-#' non-negative learning rate. For example, \code{function(i) if (i <= 100)
-#' 1/12 else 1} uses the lower rate for the first 100 updates.
-#'
-#' All built-in gradient-only optimizers accept \code{scale_grad} in this
-#' list. Its default, \code{FALSE}, uses the raw gradient. \code{TRUE} scales
-#' the gradient to unit root mean square (RMS). A positive number gives the
-#' target RMS, e.g., \code{scale_grad = 0.01} for Lambert et al.'s scaling.
-#' The RMS is taken over all points and embedding dimensions at each update.
-#' Scaling precedes gains, momentum and adaptive moments. A zero gradient
-#' stays zero. Gradient diagnostics and \code{g2tol} use the raw gradient.
-#'
-#' Optimizers and their parameters include:
-#'
-#' \itemize{
-#'   \item{\code{"adagrad"}} Adagrad.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"adadelta"}} Adadelta.
-#'   \itemize{
-#'     \item{\code{rho}} Momentum-like term.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"rmsprop"}} RMSProp.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{rho}} Momentum-like term.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"ndbd"}} Delta-bar-delta with Nesterov momentum.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{momentum}} Momentum before iteration given by
-#'       \code{mom_switch_iter}.
-#'     \item{\code{final_momentum}} Momentum after iteration given by
-#'       \code{mom_switch_iter}.
-#'     \item{\code{mom_switch_iter}} Switch from \code{momentum} to
-#'       \code{final_momentum} at this iteration.
-#'     \item{\code{min_gain}} Minimum step size.
-#'   }
-#'   Arguments to \code{smallvis} that apply to the default delta-bar-delta
-#'   optimizer can also be used to set these arguments.
-#'   \item{\code{"adam"}} Adam.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{beta1}} Momentum-like term.
-#'     \item{\code{beta2}} Momentum-like term for variance decay.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"adamax"}} Adamax.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{beta1}} Momentum-like term.
-#'     \item{\code{beta2}} Momentum-like term for variance decay.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"nadam"}} Adam with Nesterov momentum.
-#'   \itemize{
-#'     \item{\code{eta}} Initial learning rate.
-#'     \item{\code{beta1}} Momentum-like term.
-#'     \item{\code{beta2}} Momentum-like term for variance decay.
-#'     \item{\code{eps}} Epsilon.
-#'   }
-#'   \item{\code{"steepd"}} Steepest descent with fixed step size.
-#'   \itemize{
-#'     \item{\code{eta}} Step size.
-#'   }
-#'   \item{\code{"nag"}} Nesterov momentum evaluated at the current coordinates.
-#'   \itemize{
-#'     \item{\code{eta}} Learning rate.
-#'     \item{\code{mu}} Momentum coefficient or a function of the update
-#'       number (starting at 1) returning one finite numeric coefficient.
-#'       For example, \code{function(i) if (i <= 250) 0.9 else 0.995}
-#'       changes momentum on update 251 and retains the accumulated momentum.
-#'     \item{\code{first_step}} The default, \code{"long"}, applies the
-#'       momentum coefficient from the start. For fixed momentum \eqn{\mu},
-#'       the first displacement is \eqn{1 + \mu} times the gradient step,
-#'       matching the next gradient evaluation in lookahead Nesterov with
-#'       zero initial velocity. \code{"short"} sets the momentum coefficient
-#'       to zero on the first update, giving an ordinary gradient step.
-#'   }
-#'   \item{\code{"mom"}} Classical momentum with fixed step size.
-#'   \itemize{
-#'     \item{\code{eta}} Step size.
-#'     \item{\code{mu}} Momentum.
-#'   }
-#' }
-#'
-#' Note that the majority of these are intended for use in stochastic gradient
-#' descent for deep learning. For \code{method = "tsne"}, you probably are better
-#' to stick with the default delta-bar-delta method. For other methods, one of
-#' these methods may provide greater stability.
-#'
-#' Alternatively, optimization methods from the mize package,
-#' \url{https://cran.r-project.org/package=mize}, can also be used, with the
-#' same format: provide the name of the optimizer as the first element of the
-#' list, followed by named pairs of arguments. Some possible settings are:
-#'
-#' \itemize{
-#'   \item{\code{"BFGS"}} The Broyden-Fletcher-Goldfarb-Shanno quasi-Newton
-#'   method. Best used with small datasets.
-#'   \item{\code{"L-BFGS"}} The limited-memory BFGS, a good default choice
-#'   if the standard delta-bar-delta optimizer fails to converge.
-#'   \item{\code{"SPECD"}} A non-sparse version of the spectral direction
-#'   method of Vladymyrov and Carreira-Perpinan (2012). Suitable only for
-#'   methods which generate a normalized input affinity matrix (like t-SNE).
-#'   Due to its non-sparse forumulation, this is even more time-consuming to use
-#'   than BFGS in its current state.
-#' }
-#'
-#' Because these optimizers can carry out multiple gradient and function
-#' evaluations per iteration (compared to the default which only calculates
-#' one gradient calculation), you may wish to set the \code{"step_tol"}
-#' (minimum step size) and/or \code{"max_gr"} (maximum number of gradient
-#' evaluation) settings in the list to keep the number of calculations these
-#' optimization methods use comparable to the default settings.
-#'
-#' Function-based optimizers require a matching objective and gradient.
-#' For UMAP, t-UMAP, LargeVis, and USNE, set method option \code{gr_eps = 0};
-#' their default stabilized forces require a gradient-only optimizer. Early
-#' and late exaggeration also require a gradient-only optimizer.
-#' Exact t-SNE with \code{method = list("tsne", normalize = FALSE)} also
-#' requires a gradient-only optimizer. The reported KL value is a diagnostic
-#' for this configuration because the forces scale attraction independently.
-#' Pseudo-separable t-SNE (\code{"pstsne"}) requires a gradient-only optimizer
-#' because its approximate forces do not differentiate its reported objective.
-#' Dynamic HSSNE (\code{"dhssne"}) also requires a gradient-only optimizer:
-#' alpha changes invalidate the objective data retained by function-based
-#' optimizers between steps. Use \code{"hssne"} for fixed-alpha line searches.
-#' With \code{gr_eps = 0}, USNE assigns zero force to coincident pairs only
-#' when its fitted kernel exponent \code{b > 0.5}; otherwise the kernel is
-#' not differentiable at coincidence and an error is reported.
-#'
-#' See the examples for the use of alternative optimizers interface. For best
-#' results, you may also consider using the \code{\link{smallvis_perpstep}}
-#' function with these optimizers.
 #'
 #' @param X Input coordinates or distances. Numeric values must be finite.
 #' @param k Number of output dimensions for the embedding. Barnes-Hut and
@@ -697,8 +195,8 @@
 #'   principal components to keep. PCA runs when this is no greater than
 #'   \code{min(nrow(X) - 1, ncol(X))} after scaling and filtering.
 #'   Otherwise input preprocessing is skipped.
-#' @param method A neighbor embedding method. See "Details" and
-#'   "Method-specific options" for greater control. A string or a list starting
+#' @param method A neighbor embedding method. See
+#'   \code{\link{smallvis_methods}} for options. A string or a list starting
 #'   with that string uses the same constructor and shared controls. Named
 #'   options in the list override the corresponding top-level values.
 #'   Built-in methods warn once per call if the selected constructor does
@@ -730,34 +228,29 @@
 #' @param epoch After every \code{epoch} number of steps, calculates and
 #'   displays the cost value and calls \code{epoch_callback}, if supplied.
 #' @param momentum Initial momentum for the default delta-bar-delta optimizer.
-#' @param final_momentum Final momentum value. If
-#'   \code{late_exaggeration_factor > 1}, then during late exaggeration, the
-#'   momentum is switched back to \code{momentum} from this value.
-#' @param mom_switch_iter Iteration at which the momentum will switch from
-#'   \code{momentum} to \code{final_momentum}. If
-#'   \code{exaggeration_factor > 1}, then this should occur at some point
-#'   after \code{stop_lying_iter} (default is 150 iterations after). If
-#'   the early exaggeration phase stops early, this value is treated as being
-#'   relative to when early exaggeration stops, to avoid wasting iterations
-#'   at the lower momentum value. For example, if \code{stop_lying_iter = 100}
-#'   and \code{mom_switch_iter = 250} (the defaults), but early exaggeration
-#'   converges at iteration 50, the switch iteration will occur at iteration
-#'   150.
+#' @param final_momentum Momentum after the switch. Starting late
+#'   exaggeration leaves the current momentum unchanged.
+#' @param mom_switch_iter The default delta-bar-delta optimizer changes to
+#'   \code{final_momentum} after this update. If early exaggeration ends
+#'   ahead of schedule, the delay between the two switches stays the same.
+#'   For example, with \code{stop_lying_iter = 100} and
+#'   \code{mom_switch_iter = 250}, a stopping criterion met at update 50
+#'   ends exaggeration after update 51. Momentum changes after update 201,
+#'   150 updates later. A switch specified in the \code{opt} list stays fixed.
 #' @param eta Learning rate for delta-bar-delta. A positive number gives a
 #'   fixed rate. \code{"optsne"} fixes it at the number of observations divided
 #'   by \code{exaggeration_factor}. \code{"openTSNE"} uses \eqn{N/(4\alpha)},
 #'   where \eqn{N} is the number of observations and \eqn{\alpha} is the
 #'   current exaggeration factor (1 outside exaggeration). The 4 accounts for
 #'   the factor of 4 in the smallvis t-SNE gradient.
-#' @param min_gain Minimum gradient descent step size.
+#' @param min_gain Minimum per-coordinate gain for delta-bar-delta.
 #' @param opt Optional optimizer specification. Optimizer names are
 #'   case-insensitive. Built-in names such as \code{"nag"} and \code{"dbd"}
 #'   always select the smallvis implementation. When omitted, delta-bar-delta
 #'   uses the top-level \code{eta}, \code{momentum}, \code{final_momentum},
 #'   \code{mom_switch_iter} and \code{min_gain}. When supplying \code{opt},
 #'   set optimizer parameters in the list, including for \code{"dbd"}.
-#'   Omitted list entries use that optimizer's defaults. See "Alternative
-#'   optimizers".
+#'   Omitted list entries use that optimizer's defaults. See \code{\link{smallvis_optimizers}}.
 #' @param exaggeration_factor Numerical value to multiply input probabilities
 #'   by during early exaggeration. Values from 4 to 12 are common for random
 #'   starts. Methods without an exaggeration function, including metric MDS
@@ -768,17 +261,12 @@
 #'   probabilities by, during the late exaggeration phase (Linderman and
 #'   co-workers, 2017). Smaller values than used with \code{exaggeration_factor}
 #'   seem better here (e.g. around 1.5-2).
-#' @param start_late_lying_iter Iteration at which to start late exaggeration
-#'   (Linderman and co-workers, 2017). Applies \code{late_exaggeration_factor}
-#'   after the specified iteration until the end of the optimization. For
-#'   \code{max_iter = 1000}, \code{start_late_lying_iter = 900} is suggested.
-#'   If the main optimization stops early due to the convergence tolerance being
-#'   reached, the late exaggeration stage will start immediately, for the same
-#'   relative number of iterations, e.g. if \code{max_iter = 1000} and
-#'   \code{start_late_lying_iter = 900}, but the optimization converges at
-#'   iteration 800, then late exaggeration will be started between iterations
-#'   801 and 900, so that you still only get 100 iterations of late
-#'   exaggeration, rather than 200 (which is unlikely to be what you wanted).
+#' @param start_late_lying_iter Apply \code{late_exaggeration_factor} after
+#'   this update. With \code{max_iter = 1000} and
+#'   \code{start_late_lying_iter = 900}, the last 100 updates use late
+#'   exaggeration. If the main stage meets a stopping criterion earlier,
+#'   the switch moves to the end of the next update and the budget for
+#'   late exaggeration stays at 100 updates.
 #' @param iter0_cost If \code{TRUE} and the method has an objective, calculate
 #'   the initial cost when logging progress (\code{verbose = TRUE}) or
 #'   returning extra results (\code{ret_extra}).
@@ -847,7 +335,8 @@
 #'   t-UMAP also accepts \code{"skd"}. These modes use approximate neighbor
 #'   search by default. Use \code{nn = "exact"} for exact neighbor lookup.
 #' @param inp_kernel UMAP and ibUMAP accept \code{"precomputed"} for a sparse
-#'   fuzzy membership graph (see Repulsion methods). For t-SNE-like methods, determines how the input
+#'   fuzzy membership graph (see \code{\link{smallvis_repulsion}}).
+#'   For t-SNE-like methods, determines how the input
 #'   similarities are calculated. Possible values are:
 #'   \itemize{
 #'   \item{\code{"gaussian"}} Gaussian kernel using the target
@@ -855,12 +344,14 @@
 #'   \item{\code{"nngaussian"}} Gaussian kernel using the target
 #'   \code{perplexity} but similarities beyond the nearest neighbors of each
 #'   observation are set to zero. The number of nearest neighbors is three
-#'   times the \code{perplexity}. For large datasets, this is faster than
-#'   \code{"gaussian"}, with only a negligible loss of accuracy.
-#'   \item \code{"knn"}} k-nearest neighbors kernel. Only the \code{perplexity}
-#'   nearest neighbors of each observation are considered and each are given
-#'   a similarity of \code{1/perplexity}. This can be a lot faster than using
-#'   \code{"nngaussian"} as fewer neighbors need to be found.
+#'   times the \code{perplexity}, rounded down.
+#'   \item{\code{"knn"}} Give each of the \code{perplexity} nearest neighbors
+#'   equal weight before symmetrization.
+#'   \item{\code{"skd"}} Smooth nearest neighbor distances as in UMAP.
+#'   \item{\code{"exp"}} Use distances in place of squared distances in
+#'   the exponential kernel.
+#'   \item{\code{"sigma"}} Use \code{perplexity} as a fixed bandwidth.
+#'   }
 #' @param nn Method for finding neighbors for t-SNE and Barnes-Hut neighbor
 #'   input kernels. Possible values are:
 #'  \itemize{
@@ -916,7 +407,7 @@
 #' \item{\code{exaggeration_factor}} Multiplier of the input probabilities
 #'   during the early exaggeration phase.
 #' \item{\code{stop_lying_iter}} Iteration at which early exaggeration is
-#'   stopped, as specified by the \code{stop_lying_iter} parameter.
+#'   stopped, including any adjustment for early stopping.
 #' \item{\code{late_exaggeration_factor}} Multiplier of the input probabilities
 #'   during the late exaggeration phase.
 #' \item{\code{start_late_lying_iter}} Iteration at which late exaggeration is
@@ -963,8 +454,8 @@
 #' is omitted for kernels that do not run SNE-style perplexity calibration.
 #' \item{\code{V}} Input affinities (un-normalized weights used to generate
 #' \code{P}).
-#' \item{\code{beta}} Precisions (inverse standard deviation) of the input
-#' kernel functions. Only available if the gaussian kernel was used.
+#' \item{\code{beta}} Gaussian kernel precisions. For the bandwidth
+#' \eqn{\sigma} reported during calibration, \eqn{\beta = 1 / \sigma^2}.
 #' \item{\code{dint}} Intrinsic dimensionalities associated with the input
 #' affinities. Only available if the gaussian kernel was used.
 #' \item{\code{adegin}} In-degree (column sums) from the un-normalized,

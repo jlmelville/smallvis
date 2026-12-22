@@ -22,6 +22,11 @@ reference:
       - smallvis
       - smallvis_rep
       - smallvis_perpstep
+  - title: Choose a method and optimizer
+    contents:
+      - smallvis_methods
+      - smallvis_repulsion
+      - smallvis_optimizers
 
 articles:
   - title: Practical guides
