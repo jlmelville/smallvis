@@ -517,16 +517,7 @@ bh_sparse_init <- function(
   inp_kernel <- match.arg(tolower(inp_kernel), kernels)
   symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
   nn <- match.arg(tolower(nn), c("exact", "approximate"))
-  if (
-    !is.numeric(n_threads) ||
-      length(n_threads) != 1L ||
-      !is.finite(n_threads) ||
-      n_threads < 0 ||
-      n_threads > .Machine$integer.max ||
-      n_threads != trunc(n_threads)
-  ) {
-    stop("n_threads must be a nonnegative integer")
-  }
+  check_count(n_threads, "n_threads", 0L)
   function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
     cost <- sne_init(
       cost,

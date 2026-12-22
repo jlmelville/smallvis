@@ -685,7 +685,8 @@
 #'   original search. \code{"newton"} uses derivative-based steps with a
 #'   bisection safeguard and the same accuracy target. Slight differences in
 #'   affinity weights can lead to different embedding trajectories.
-#' @param max_iter Maximum number of iterations in the optimization.
+#' @param max_iter Maximum number of iterations, a nonnegative integer.
+#'   Use zero to return the initial coordinates without optimizing.
 #' @param pca If \code{TRUE}, apply PCA to reduce the dimensionality of
 #'   \code{X} before any perplexity calibration, but after apply any scaling
 #'   and filtering. The number of principal components to keep is specified by
@@ -800,7 +801,7 @@
 #'   expensive-to-calculate values to return, which will be returned in addition
 #'   to those value which are returned when this value is \code{TRUE}. See the
 #'   \code{Value} section for details.
-#' @param n_threads Number of threads to use in multi-threaded code. Default is
+#' @param n_threads Nonnegative integer number of worker threads. Default is
 #'   0, which means no multi-threading. Mainly affects the calculation of things
 #'   like distance matrices and perplexity calibration if you set
 #'   \code{use_cpp = TRUE}. The thread count also applies to neighbor search,
@@ -1371,17 +1372,8 @@ smallvis_run <- function(
     ) {
       stop("ibUMAP uses steepd or nag with a positive initial eta")
     }
-    if (
-      !is.numeric(max_iter) ||
-        length(max_iter) != 1L ||
-        !is.finite(max_iter) ||
-        max_iter != trunc(max_iter) ||
-        max_iter < 0 ||
-        max_iter > .Machine$integer.max
-    ) {
-      stop("ibUMAP max_iter must be a nonnegative integer")
-    }
   }
+  check_count(max_iter, "max_iter", 0L)
   if (is.logical(epoch_callback)) {
     if (epoch_callback) {
       epoch_callback <- make_smallvis_cb(X)
@@ -1393,15 +1385,11 @@ smallvis_run <- function(
   }
 
   if (exaggeration_factor != 1) {
-    if (stop_lying_iter < 1) {
-      stop("stop_lying_iter must be >= 1")
-    }
+    check_count(stop_lying_iter, "stop_lying_iter", 1L)
   }
 
   if (late_exaggeration_factor != 1) {
-    if (start_late_lying_iter < 1) {
-      stop("start_late_lying_iter must be >= 1")
-    }
+    check_count(start_late_lying_iter, "start_late_lying_iter", 1L)
   }
 
   if (exaggeration_factor != 1 && late_exaggeration_factor != 1) {
@@ -2101,6 +2089,7 @@ prepare_smallvis_input <- function(
   perplexity <- controls$perplexity
   use_cpp <- controls$use_cpp
   n_threads <- controls$n_threads
+  check_count(n_threads, "n_threads", 0L)
   if (!is.null(neighbors)) {
     cost_fn$neighbors <- neighbors
     cost_fn$neighbor_perplexities <- neighbor_perplexities

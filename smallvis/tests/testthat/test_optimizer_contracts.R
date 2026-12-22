@@ -79,6 +79,41 @@ test_that("gradient RMS is set before optimizer updates and diagnostics stay raw
   expect_error(opt_create(list("adadelta", eta = "openTSNE")), "no eta")
 })
 
+test_that("iteration budgets and active stage boundaries are whole counts", {
+  run <- function(...) {
+    smallvis(
+      iris10,
+      perplexity = 4,
+      Y_init = iris10_Y,
+      epoch_callback = function(Y) stop("Started fitting"),
+      verbose = FALSE,
+      ...
+    )
+  }
+  for (bad in list(-1, 2.5, NA, Inf, 2^31, c(1, 2), "3")) {
+    expect_error(run(max_iter = bad), "max_iter must be a nonnegative integer")
+  }
+  expect_error(
+    run(exaggeration_factor = 4, stop_lying_iter = 1.5),
+    "stop_lying_iter must be a positive integer"
+  )
+  expect_error(
+    run(late_exaggeration_factor = 2, start_late_lying_iter = 1.5),
+    "start_late_lying_iter must be a positive integer"
+  )
+  expect_error(
+    smallvis_perpstep(
+      step_iter = 4,
+      X = iris,
+      perplexity = 10,
+      max_iter = 8.5,
+      epoch_callback = function(Y) stop("Started fitting"),
+      verbose = FALSE
+    ),
+    "max_iter must be a nonnegative integer"
+  )
+})
+
 test_that("unsupported exaggeration cannot change stopping or reported stages", {
   run <- function(method, ...) {
     smallvis(

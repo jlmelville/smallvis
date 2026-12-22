@@ -61,7 +61,7 @@ hybrid_tsne <- function(
   ) {
     stop("repulsion_reuse must be TRUE or FALSE")
   }
-  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
+  check_count(rebuild_interval, "rebuild_interval", 1L)
   check_fft_kernel_cache(fft_kernel_cache)
   three_field <- tsne_three_field(fft_normalization)
   check_fft_grid_options(grid_interval, fft_reuse)
@@ -190,16 +190,7 @@ cauchy_tsne_cost <- function(
     stop(label, " t-SNE requires inp_kernel = 'nngaussian' or 'knn'")
   }
   nn <- match.arg(nn, c("approximate", "exact"))
-  if (
-    !is.numeric(n_threads) ||
-      length(n_threads) != 1L ||
-      !is.finite(n_threads) ||
-      n_threads < 0 ||
-      n_threads > .Machine$integer.max ||
-      n_threads != trunc(n_threads)
-  ) {
-    stop("n_threads must be a nonnegative integer")
-  }
+  check_count(n_threads, "n_threads", 0L)
   if (
     !is.numeric(eps) ||
       is.complex(eps) ||

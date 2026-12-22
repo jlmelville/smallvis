@@ -10,20 +10,6 @@ check_mutual_theta <- function(theta) {
   }
 }
 
-check_mutual_count <- function(value, name, minimum) {
-  if (
-    !is.numeric(value) ||
-      length(value) != 1L ||
-      !is.finite(value) ||
-      value < minimum ||
-      value > .Machine$integer.max ||
-      value != trunc(value)
-  ) {
-    range <- if (minimum == 0L) "nonnegative" else "positive"
-    stop(name, " must be a ", range, " integer")
-  }
-}
-
 mutual_settings <- function(theta, n_threads) {
   check_mutual_theta(theta)
   list(
@@ -44,7 +30,7 @@ mutual_tsne <- function(
   theta = 0.35,
   rebuild_interval = 1L
 ) {
-  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
+  check_count(rebuild_interval, "rebuild_interval", 1L)
   cost <- cauchy_tsne_cost(
     perplexity,
     inp_kernel,
@@ -189,8 +175,8 @@ mutual_umap <- function(
   refit_after = 100L
 ) {
   check_mutual_theta(theta)
-  check_mutual_count(rebuild_interval, "rebuild_interval", 1L)
-  check_mutual_count(refit_after, "refit_after", 0L)
+  check_count(rebuild_interval, "rebuild_interval", 1L)
+  check_count(refit_after, "refit_after", 0L)
   cost <- bhumap(
     perplexity,
     inp_kernel,

@@ -43,6 +43,28 @@ test_that("string and list methods share controls and list options take preceden
   )
 })
 
+test_that("thread counts are checked after method overrides and before native use", {
+  run <- function(method, n_threads) {
+    smallvis(
+      iris10,
+      method = method,
+      use_cpp = TRUE,
+      n_threads = n_threads,
+      Y_init = iris10_Y,
+      max_iter = 0,
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  # Never pass an invalid worker count into a native routine, even on failure.
+  local_mocked_bindings(dist_cpp = function(...) stop("Reached native code"))
+  expect_error(run("mmds", -1), "n_threads must be a nonnegative integer")
+  for (bad in list(1.5, NA, Inf, 2^31, c(0, 1), "1")) {
+    expect_error(run(list("mmds", n_threads = bad), 0), "n_threads")
+  }
+  expect_error(run(list("mmds", n_threads = 0), -1), "Reached native code")
+})
+
 test_that("resolved backend controls reach native and neighbor routines", {
   calls <- 0L
   native <- tsne_grad_cpp

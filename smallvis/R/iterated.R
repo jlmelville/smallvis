@@ -257,6 +257,7 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
   if (is.null(max_iter)) {
     max_iter <- if (ibumap) 200L else 1000L
   }
+  check_count(max_iter, "max_iter", 0L)
   target_perplexity <- final_args$perplexity
   if (is.list(final_args$method) && !is.null(final_args$method$perplexity)) {
     target_perplexity <- final_args$method$perplexity

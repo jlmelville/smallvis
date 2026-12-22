@@ -1,5 +1,19 @@
 # Utility Functions -------------------------------------------------------
 
+check_count <- function(value, name, minimum) {
+  if (
+    !is.numeric(value) ||
+      length(value) != 1L ||
+      !is.finite(value) ||
+      value < minimum ||
+      value > .Machine$integer.max ||
+      value != trunc(value)
+  ) {
+    range <- if (minimum == 0L) "nonnegative" else "positive"
+    stop(name, " must be a ", range, " integer", call. = FALSE)
+  }
+}
+
 # Create matrix of squared Euclidean distances
 # For low dimension, X %*% t(X) seems to a bit faster than tcrossprod(X)
 # Small -ve distances are possible

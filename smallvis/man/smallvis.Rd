@@ -83,7 +83,8 @@ sections. Gaussian calibration requires each target to be finite and
 between 1 and the number of observations minus 1. Failed native
 calibrations use fallback affinities and report their count in a warning.}
 
-\item{max_iter}{Maximum number of iterations in the optimization.}
+\item{max_iter}{Maximum number of iterations, a nonnegative integer.
+Use zero to return the initial coordinates without optimizing.}
 
 \item{pca}{If \code{TRUE}, apply PCA to reduce the dimensionality of
 \code{X} before any perplexity calibration, but after apply any scaling
@@ -223,7 +224,7 @@ expensive-to-calculate values to return, which will be returned in addition
 to those value which are returned when this value is \code{TRUE}. See the
 \code{Value} section for details.}
 
-\item{n_threads}{Number of threads to use in multi-threaded code. Default is
+\item{n_threads}{Nonnegative integer number of worker threads. Default is
 0, which means no multi-threading. Mainly affects the calculation of things
 like distance matrices and perplexity calibration if you set
 \code{use_cpp = TRUE}. The thread count also applies to neighbor search,
