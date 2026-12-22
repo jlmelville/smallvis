@@ -34,6 +34,7 @@ jobs:
           r-version: release
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: dependencies
         with:
           working-directory: smallvis
           extra-packages: any::rcmdcheck
@@ -44,7 +45,7 @@ jobs:
           args: 'c("--no-manual")'
           error-on: '"warning"'
       - name: Run fused zufft and mutual-tree tests under ASan and UBSan
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.dependencies.outcome == 'success' }}
         working-directory: smallvis
         shell: bash
         env:

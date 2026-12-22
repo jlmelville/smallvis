@@ -487,7 +487,8 @@ test_that("hybrid reuse starts fresh for every fit and leaves scores current", {
     do.call(smallvis, args)
   }
   reuse <- c(method, list(repulsion_reuse = TRUE))
-  expect_identical(run(reuse, 21)$Y, run(method, 21)$Y)
+  expect_identical(run(reuse, 20)$Y, run(method, 20)$Y)
+  expect_equal(run(reuse, 21)$Y, run(method, 21)$Y, tolerance = 1e-12)
   fresh <- run(method, 32)
   expect_identical(run(c(method, list(repulsion_reuse = FALSE)), 32)$Y, fresh$Y)
   fit <- run(reuse, 32)
@@ -567,9 +568,18 @@ test_that("hybrid refits consecutive tree gradients independently of scores", {
     }
     delayed <- delayed$pfn(delayed, line)
     delayed <- delayed$gr(delayed, Y)
-    if (step <= 21 || step %in% c(24, 27, 30)) {
+    if (step <= 20) {
       full <- full$gr(full, Y)
       expect_identical(delayed$G, full$G)
+    } else if (step %in% c(21, 24, 27, 30)) {
+      # Refreshes accumulate attraction in a separate graph-force kernel.
+      full <- full$gr(full, Y)
+      expect_equal(
+        delayed$G,
+        full$G,
+        tolerance = 1e-12,
+        info = paste("refresh step", step)
+      )
     }
   }
 })
