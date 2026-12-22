@@ -27,8 +27,9 @@
 * Methods without exaggeration support reject non-unit factors. This fixes
   a case where requesting late exaggeration could keep extending a fit.
 
-* Sparse UMAP and ibUMAP fits with supplied `neighbors` now use
-  `n_threads` to speed up the default smooth k-neighbor calibration.
+* Sparse UMAP and ibUMAP fits now use `n_threads` for the default smooth
+  k-neighbor calibration after exact or approximate search as well as
+  with supplied `neighbors`.
 
 * FFT t-EE skips an unnecessary convolution when computing gradients.
   It still evaluates the full repulsive mass when reporting the cost.

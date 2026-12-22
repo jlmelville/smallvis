@@ -502,3 +502,62 @@ test_that("saved smooth kNN neighborhoods cover the whole schedule", {
   stepped <- do.call(smallvis_perpstep, c(args, list(step_iter = 1)))
   expect_true(all(is.finite(stepped)))
 })
+
+test_that("sparse UMAP fits replay the searched graph with either calibration", {
+  X <- cbind(sin(1:40), cos(1:40), (1:40) / 40)
+  native <- skd_rows_cpp
+  graph <- NULL
+  use_native <- TRUE
+  local_mocked_bindings(skd_rows_cpp = function(
+    ids,
+    dist,
+    width,
+    target,
+    n_threads
+  ) {
+    if (!use_native) {
+      return(NULL)
+    }
+    rows <- native(ids, dist, width, target, n_threads)
+    if (!is.null(rows)) {
+      graph <<- list(idx = ids, dist = dist)
+    }
+    rows
+  })
+  fit <- function(...) {
+    smallvis(
+      X,
+      Y_init = X[, 1:2],
+      scale = FALSE,
+      perplexity = 6,
+      max_iter = 4,
+      eta = 0.1,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ret_extra = "P",
+      ...
+    )
+  }
+  set.seed(42)
+  for (method in list(
+    list("umap", repulsion = "mutual"),
+    list("ibumap", repulsion = "exact")
+  )) {
+    for (search in c("exact", "approximate")) {
+      graph <- NULL
+      use_native <- TRUE
+      searched <- fit(method = method, nn = search, n_threads = 1)
+      expect_false(is.null(graph))
+      saved <- graph
+      graph <- NULL
+      replay <- fit(method = method, neighbors = saved, n_threads = 2)
+      expect_identical(graph, saved)
+      use_native <- FALSE
+      reference <- fit(method = method, neighbors = saved, n_threads = 1)
+      for (result in list(searched, replay)) {
+        expect_equal(result$P, reference$P, tolerance = 1e-12)
+        expect_equal(result$Y, reference$Y, tolerance = 1e-10)
+      }
+    }
+  }
+})

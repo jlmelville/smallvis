@@ -316,12 +316,25 @@ smooth_knn_distances <-
     validate_skd_k(k, n)
     # k controls a continuous target; only the neighbor count is rounded down.
     n_neighbors <- floor(k) - 1L
+    if (is.null(neighbors)) {
+      neighbors <- get_nn(
+        X,
+        k = n_neighbors + 1L,
+        exact = exact,
+        n_threads = n_threads,
+        verbose = verbose
+      )
+      # Exact search can return indices stored as doubles.
+      if (sparse && is.double(neighbors$idx)) {
+        storage.mode(neighbors$idx) <- "integer"
+      }
+    }
+
     # sne_init() validates supplied neighbors before this point. Only the
     # standard sparse bisection has a native implementation.
     if (
       sparse &&
         !newton &&
-        !is.null(neighbors) &&
         is.integer(neighbors$idx) &&
         is.double(neighbors$dist) &&
         n_iter == 64 &&
@@ -341,15 +354,6 @@ smooth_knn_distances <-
       if (!is.null(rows)) {
         return(skd_result(rows$weight, rows$sigma, rows$rho, verbose, rows$idx))
       }
-    }
-    if (is.null(neighbors)) {
-      neighbors <- get_nn(
-        X,
-        k = n_neighbors + 1L,
-        exact = exact,
-        n_threads = n_threads,
-        verbose = verbose
-      )
     }
     nn_idx <- matrix(0L, nrow = n, ncol = n_neighbors)
     nn_dist <- matrix(0, nrow = n, ncol = n_neighbors + 1L)

@@ -509,3 +509,62 @@ test_that("public UMAP neighborhoods enforce the reserved-self count contract", 
     }
   }
 })
+
+test_that("sparse bisection calibrates searched neighbors like dense R", {
+  X <- cbind(sin(1:40), (1:40) / 40)
+  native <- skd_rows_cpp
+  calls <- integer()
+  graph <- NULL
+  local_mocked_bindings(skd_rows_cpp = function(
+    ids,
+    dist,
+    width,
+    target,
+    n_threads
+  ) {
+    rows <- native(ids, dist, width, target, n_threads)
+    if (!is.null(rows)) {
+      calls <<- c(calls, n_threads)
+      graph <<- list(idx = ids, dist = dist)
+    }
+    rows
+  })
+  for (input in list(X, stats::dist(X))) {
+    for (workers in 1:2) {
+      calls <- integer()
+      sparse <- smooth_knn_distances(
+        input,
+        k = 6.5,
+        sparse = TRUE,
+        exact = TRUE,
+        n_threads = workers
+      )
+      expect_equal(calls, workers)
+      dense <- smooth_knn_distances(input, k = 6.5, neighbors = graph)
+      expect_equal(sparse$rho, dense$rho)
+      expect_equal(sparse$sigma, dense$sigma, tolerance = 1e-12)
+      expect_equal(as.matrix(sparse$P), dense$P, tolerance = 1e-12)
+      expect_equal(calls, workers)
+    }
+  }
+})
+
+test_that("other smooth neighbor calibrations stay on the R path", {
+  X <- cbind(sin(1:12), 1:12)
+  local_mocked_bindings(skd_rows_cpp = function(...) {
+    stop("native calibration ran")
+  })
+  for (opts in list(
+    list(newton = TRUE),
+    list(local_connectivity = 1.5),
+    list(bandwidth = 2),
+    list(tol = 1e-4),
+    list(n_iter = 10),
+    list(min_k_dist_scale = 0.01),
+    list(cardinality = 3)
+  )) {
+    args <- list(X = X, k = 5, sparse = TRUE, exact = TRUE)
+    res <- do.call(smooth_knn_distances, c(args, opts))
+    expect_true(all(is.finite(res$sigma)))
+  }
+})
