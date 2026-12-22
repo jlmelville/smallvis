@@ -45,7 +45,33 @@ test_that("spectral initialization accepts sparse affinity matrices", {
 
 test_that("normalized spectral starts select RSpectra on sparse graphs", {
   skip_if_not_installed("RSpectra")
-  local_mocked_bindings(tsmessage = message)
   affinity <- Matrix::Matrix(x2d(iris[1:10, ]), sparse = TRUE)
-  expect_message(normalized_spectral_init(affinity), "Using RSpectra")
+  expect_message(
+    normalized_spectral_init(affinity, verbose = TRUE),
+    "Using RSpectra"
+  )
+})
+
+test_that("spectral initialization reports the eigensolver only when requested", {
+  for (init in list(laplacian_eigenmap, normalized_spectral_init)) {
+    expect_message(
+      init(x2d(iris10), use_RSpectra = FALSE, verbose = TRUE),
+      "Using eigen for eigenvectors"
+    )
+  }
+  for (start in c("laplacian", "normlaplacian")) {
+    run <- function(verbose) {
+      smallvis(
+        iris10,
+        perplexity = 4,
+        max_iter = 0,
+        Y_init = start,
+        epoch_callback = FALSE,
+        verbose = verbose
+      )
+    }
+    expect_silent(run(FALSE))
+    progress <- capture.output(invisible(run(TRUE)), type = "message")
+    expect_true(any(grepl("for eigenvectors", progress)))
+  }
 })

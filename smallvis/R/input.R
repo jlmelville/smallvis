@@ -25,7 +25,7 @@ scale_input <- function(X, scale, verbose = FALSE) {
   switch(
     scale,
     range = {
-      tsmessage("Range scaling X")
+      tsmessage(verbose, "Range scaling X")
       X <- as.matrix(X)
       X <- X - min(X)
       span <- max(X)
@@ -35,7 +35,7 @@ scale_input <- function(X, scale, verbose = FALSE) {
       X <- X / span
     },
     absmax = {
-      tsmessage("Normalizing by abs-max")
+      tsmessage(verbose, "Normalizing by abs-max")
       X <- base::scale(X, scale = FALSE)
       magnitude <- max(abs(X))
       if (magnitude == 0) {
@@ -44,13 +44,13 @@ scale_input <- function(X, scale, verbose = FALSE) {
       X <- X / magnitude
     },
     scale = {
-      tsmessage("Scaling to zero mean and unit variance")
+      tsmessage(verbose, "Scaling to zero mean and unit variance")
       variances <- apply(X, 2, stats::var)
       X <- X[, variances > 0, drop = FALSE]
       if (ncol(X) == 0) {
         stop("Scaling requires at least one non-zero-variance column")
       }
-      tsmessage("Kept ", ncol(X), " non-zero-variance columns")
+      tsmessage(verbose, "Kept ", ncol(X), " non-zero-variance columns")
       X <- base::scale(X, scale = TRUE)
     },
     none = {
@@ -70,6 +70,7 @@ pca_preprocess <- function(X, pca, whiten, initial_dims, verbose = FALSE) {
   if (pca) {
     if (whiten) {
       tsmessage(
+        verbose,
         "Reducing initial dimensionality with PCA and ",
         "whitening to ",
         initial_dims,
@@ -82,6 +83,7 @@ pca_preprocess <- function(X, pca, whiten, initial_dims, verbose = FALSE) {
       )
     } else {
       tsmessage(
+        verbose,
         "Reducing initial dimensionality with PCA to ",
         initial_dims,
         " dims"

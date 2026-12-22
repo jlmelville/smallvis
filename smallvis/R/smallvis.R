@@ -1486,7 +1486,7 @@ smallvis_run <- function(
   }
   if (opt_key %in% c("dbd", "ndbd") && identical(opt_list$eta, "optsne")) {
     opt_list$eta <- n / exaggeration_factor
-    tsmessage("Using opt-SNE learning rate = ", formatC(opt_list$eta))
+    tsmessage(verbose, "Using opt-SNE learning rate = ", formatC(opt_list$eta))
   }
   opt <- opt_create(opt_list, verbose = verbose, key = opt_key)
   has_objective <- !is.null(cost_fn$pfn)
@@ -1595,11 +1595,14 @@ smallvis_run <- function(
 
         if (is.null(A)) {
           if (!is.null(cost_fn$knn)) {
-            tsmessage("Using knn 1 / 1 + R for spectral initialization")
+            tsmessage(
+              verbose,
+              "Using knn 1 / 1 + R for spectral initialization"
+            )
             A <- 1 / (1 + cost_fn$R)
             A[cost_fn$knn == 0] <- 0
           } else if (!is.null(cost_fn$R)) {
-            tsmessage("Using 1/ (1 + R) for spectral initialization")
+            tsmessage(verbose, "Using 1/ (1 + R) for spectral initialization")
             A <- 1 / (1 + cost_fn$R)
           } else {
             stop("No suitable input for spectral initialization", call. = FALSE)
@@ -1609,11 +1612,11 @@ smallvis_run <- function(
         # Spectral initialization uses an undirected graph.
         A <- 0.5 * (A + Matrix::t(A))
         if (Y_init == "laplacian") {
-          tsmessage("Initializing from Laplacian Eigenmap")
-          Y <- laplacian_eigenmap(A, ndim = k)
+          tsmessage(verbose, "Initializing from Laplacian Eigenmap")
+          Y <- laplacian_eigenmap(A, ndim = k, verbose = verbose)
         } else {
-          tsmessage("Initializing from normalized Laplacian")
-          Y <- normalized_spectral_init(A, ndim = k)
+          tsmessage(verbose, "Initializing from normalized Laplacian")
+          Y <- normalized_spectral_init(A, ndim = k, verbose = verbose)
         }
       }
     }
@@ -1625,7 +1628,11 @@ smallvis_run <- function(
       if (is.null(Y_init_sdev)) {
         Y_init_sdev <- 1e-4
       }
-      tsmessage("Scaling initial coords to sdev = ", formatC(Y_init_sdev))
+      tsmessage(
+        verbose,
+        "Scaling initial coords to sdev = ",
+        formatC(Y_init_sdev)
+      )
       Y <- shrink_coords(Y, Y_init_sdev)
     }
   }
@@ -1657,7 +1664,7 @@ smallvis_run <- function(
     cost <- cost_eval_res$value
     check_finite_fit(cost, "cost", method, 0)
 
-    tsmessage("Iteration #0 error: ", formatC(cost))
+    tsmessage(verbose, "Iteration #0 error: ", formatC(cost))
 
     if (ret_extra) {
       names(cost) <- 0
@@ -1732,6 +1739,7 @@ smallvis_run <- function(
       tol <- ee_mon_tol
       stop_lying_iter <- max_iter
       tsmessage(
+        verbose,
         "Applying early exaggeration factor = ",
         exaggeration_factor,
         ", epoch every ",
@@ -1745,7 +1753,7 @@ smallvis_run <- function(
 
   old_cost <- NULL
   tolval <- NULL
-  tsmessage("Optimizing coordinates")
+  tsmessage(verbose, "Optimizing coordinates")
 
   # Use a while loop, so we can change max_iter inside the loop
   iter <- 0
@@ -1758,7 +1766,7 @@ smallvis_run <- function(
     Y <- opt_res$Y
 
     if (iter == stop_lying_iter && exaggeration_factor != 1) {
-      tsmessage("Switching off exaggeration at iter ", iter)
+      tsmessage(verbose, "Switching off exaggeration at iter ", iter)
       cost_fn <- stop_exaggerating(cost_fn, exaggeration_factor)
       if (phase_rate) {
         opt$eta <- opt$eta * exaggeration_factor
@@ -1770,6 +1778,7 @@ smallvis_run <- function(
 
     if (iter == start_late_lying_iter && late_exaggeration_factor != 1) {
       tsmessage(
+        verbose,
         "Starting late exaggeration = ",
         formatC(late_exaggeration_factor),
         " at iter ",
@@ -1787,6 +1796,7 @@ smallvis_run <- function(
 
     if (nnat(opt$is_terminated)) {
       tsmessage(
+        verbose,
         "Iteration #",
         iter,
         " stopping early: optimizer reports convergence: ",
@@ -1805,9 +1815,7 @@ smallvis_run <- function(
 
     if ((epoch > 0 && iter %% epoch == 0) || iter == max_iter) {
       if (!has_objective) {
-        if (verbose) {
-          tsmessage("Iteration #", iter)
-        }
+        tsmessage(verbose, "Iteration #", iter)
         if (!is.null(epoch_callback)) {
           do_callback(epoch_callback, Y, iter, NA_real_, cost_fn, opt)
         }
@@ -1832,6 +1840,7 @@ smallvis_run <- function(
 
       if (verbose) {
         tsmessage(
+          verbose,
           "Iteration #",
           iter,
           " error: ",
@@ -1900,7 +1909,10 @@ smallvis_run <- function(
           ) {
             if (ee_mon_buffer < 1) {
               stage_stop_reasons <- c(stage_stop_reasons, "ee_relative_change")
-              tsmessage("Stopping early: EE relative change reached maximum")
+              tsmessage(
+                verbose,
+                "Stopping early: EE relative change reached maximum"
+              )
             } else {
               ee_mon_buffer <- ee_mon_buffer - 1
             }
@@ -1910,7 +1922,7 @@ smallvis_run <- function(
       }
       if (cost < min_cost) {
         stage_stop_reasons <- c(stage_stop_reasons, "min_cost")
-        tsmessage("Stopping early: cost fell below min_cost")
+        tsmessage(verbose, "Stopping early: cost fell below min_cost")
       }
 
       if (
@@ -1923,6 +1935,7 @@ smallvis_run <- function(
       ) {
         stage_stop_reasons <- c(stage_stop_reasons, "tol")
         tsmessage(
+          verbose,
           "Stopping early: relative tolerance (",
           formatC(tol),
           ") met"
@@ -1942,6 +1955,7 @@ smallvis_run <- function(
       ) {
         stage_stop_reasons <- c(stage_stop_reasons, "g2tol")
         tsmessage(
+          verbose,
           "Stopping early: ||G||2 tolerance (",
           formatC(g2tol),
           ") met"
@@ -1971,12 +1985,12 @@ smallvis_run <- function(
 
         switch(
           next_opt_stage,
-          opt = tsmessage("Proceeding to main optimization stage"),
+          opt = tsmessage(verbose, "Proceeding to main optimization stage"),
           late = {
             n_late_exagg_iters <- max_iter - start_late_lying_iter
             start_late_lying_iter <- iter + 1
             max_iter <- start_late_lying_iter + n_late_exagg_iters
-            tsmessage("Proceeding to late exaggeration stage")
+            tsmessage(verbose, "Proceeding to late exaggeration stage")
           },
           stop("BUG: unknown optimization stage '", next_opt_stage, "'")
         )
@@ -2167,7 +2181,7 @@ prepare_smallvis_input <- function(
   } else {
     if (methods::is(X, "data.frame")) {
       indexes <- which(vapply(X, is.numeric, logical(1)))
-      tsmessage("Found ", length(indexes), " numeric columns")
+      tsmessage(verbose, "Found ", length(indexes), " numeric columns")
       if (length(indexes) == 0) {
         stop("No numeric columns found")
       }

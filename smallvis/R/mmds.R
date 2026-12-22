@@ -10,7 +10,7 @@ mmds_init <- function(
   use_cpp = FALSE,
   n_threads = 1
 ) {
-  tsmessage("Calculating pairwise distances")
+  tsmessage(verbose, "Calculating pairwise distances")
   if (methods::is(X, "dist")) {
     cost$R <- as.matrix(X)
   } else {
@@ -241,9 +241,7 @@ ballmmds <- function(
       )
       rs <- cost$R[upper.tri(cost$R)]
       rmax <- Rfast::nth(rs, max(1, round(f * length(rs))))
-      if (verbose) {
-        tsmessage("f = ", formatC(f), " rmax = ", formatC(rmax))
-      }
+      tsmessage(verbose, "f = ", formatC(f), " rmax = ", formatC(rmax))
       cost$rmax <- rmax
 
       cost
@@ -378,13 +376,14 @@ geodesic <- function(
   n_threads = 0,
   verbose = FALSE
 ) {
-  tsmessage("Calculating geodesic distances with k = ", k)
+  tsmessage(verbose, "Calculating geodesic distances with k = ", k)
 
   R <- knn_dist(X, k, n_threads = n_threads, verbose = verbose)
   # The hard work is done by Rfast's implementation of Floyd's algorithm
   G <- Rfast::floyd(R)
   if (any(is.infinite(G)) && fill) {
     tsmessage(
+      verbose,
       "k = ",
       k,
       " resulted in disconnections: filling with Euclidean distances"

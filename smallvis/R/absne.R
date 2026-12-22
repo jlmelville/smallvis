@@ -95,14 +95,13 @@ absne <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage(
-          "Using ABSNE with alpha = ",
-          formatC(alpha),
-          " beta = ",
-          formatC(beta)
-        )
-      }
+      tsmessage(
+        verbose,
+        "Using ABSNE with alpha = ",
+        formatC(alpha),
+        " beta = ",
+        formatC(beta)
+      )
       cost <- sne_init(
         cost,
         X,
@@ -187,9 +186,12 @@ absneb0 <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage("Using ABSNE with alpha = ", formatC(alpha), " beta = 0")
-      }
+      tsmessage(
+        verbose,
+        "Using ABSNE with alpha = ",
+        formatC(alpha),
+        " beta = 0"
+      )
       cost <- sne_init(
         cost,
         X,
@@ -281,14 +283,13 @@ absneamb <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage(
-          "Using ABSNE with alpha = ",
-          formatC(alpha),
-          " beta = -",
-          formatC(alpha)
-        )
-      }
+      tsmessage(
+        verbose,
+        "Using ABSNE with alpha = ",
+        formatC(alpha),
+        " beta = -",
+        formatC(alpha)
+      )
       cost <- sne_init(
         cost,
         X,
@@ -378,9 +379,7 @@ absnea0 <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage("Using ABSNE with alpha = 0, beta = ", formatC(beta))
-      }
+      tsmessage(verbose, "Using ABSNE with alpha = 0, beta = ", formatC(beta))
       cost <- sne_init(
         cost,
         X,
@@ -472,9 +471,7 @@ absne00 <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage("Using ABSNE with alpha = 0, beta = 0")
-      }
+      tsmessage(verbose, "Using ABSNE with alpha = 0, beta = 0")
       cost <- sne_init(
         cost,
         X,
@@ -564,14 +561,13 @@ abssne <- function(
     ),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       symmetrize <- match.arg(tolower(symmetrize), true_symmetrize_options())
-      if (verbose) {
-        tsmessage(
-          "Using ABSSNE with alpha = ",
-          formatC(alpha),
-          " beta = ",
-          formatC(beta)
-        )
-      }
+      tsmessage(
+        verbose,
+        "Using ABSSNE with alpha = ",
+        formatC(alpha),
+        " beta = ",
+        formatC(beta)
+      )
       cost <- sne_init(
         cost,
         X,

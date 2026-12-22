@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* Progress messages for repeats, perplexity steps and spectral initialization
+  now follow the fit's `verbose` setting even when a global variable has
+  the same name.
+
 * Invalid epoch callbacks and missing data or unsuitable target perplexities
   in `smallvis_perpstep()` now give specific errors.
 

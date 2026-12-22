@@ -59,7 +59,7 @@ sne_init <- function(
     if (length(perplexity) > 1) {
       stop("Can't use multiple perplexities with knn kernel")
     }
-    tsmessage("Using knn kernel with k = ", formatC(perplexity))
+    tsmessage(verbose, "Using knn kernel with k = ", formatC(perplexity))
     P <- knn_graph(
       X,
       k = perplexity,
@@ -125,7 +125,7 @@ sne_init <- function(
     }
     return(cost)
   } else if (tolower(kernel) == "sigma") {
-    tsmessage("Using fixed sigma = ", formatC(perplexity))
+    tsmessage(verbose, "Using fixed sigma = ", formatC(perplexity))
     x2ares <- x2aff_sigma(
       X,
       sigma = perplexity,
@@ -179,6 +179,7 @@ sne_init <- function(
       }
 
       tsmessage(
+        verbose,
         "Commencing calibration for perplexity = ",
         format_perps(perplexity),
         " n_threads = ",
@@ -212,6 +213,7 @@ sne_init <- function(
           kernel == "gaussian"
       ) {
         tsmessage(
+          verbose,
           "Commencing calibration for perplexity = ",
           format_perps(perplexity),
           " n_threads = ",
@@ -228,6 +230,7 @@ sne_init <- function(
         P <- x2ares$W
       } else {
         tsmessage(
+          verbose,
           "Commencing calibration for perplexity = ",
           format_perps(perplexity)
         )
@@ -263,6 +266,7 @@ sne_init <- function(
   if (!methods::is(P, "sparseMatrix")) {
     if (is.logical(row_normalize)) {
       tsmessage(
+        verbose,
         "Effective perplexity of P approx = ",
         formatC(stats::median(perpp(P)))
       )
@@ -468,7 +472,12 @@ x2aff <- function(
   bad_perp <- length(fallback_rows)
 
   if (bad_perp > 0) {
-    tsmessage("Warning: ", bad_perp, " perplexity calibrations failed!")
+    tsmessage(
+      verbose,
+      "Warning: ",
+      bad_perp,
+      " perplexity calibrations failed!"
+    )
     warning(bad_perp, " perplexity calibrations failed")
   }
 
@@ -693,7 +702,10 @@ check_saved_neighbors <- function(
 
 get_nn <- function(X, k, exact = FALSE, n_threads = 0, verbose = FALSE) {
   if (methods::is(X, "dist")) {
-    tsmessage("Finding exact nearest neighbors from precomputed distances")
+    tsmessage(
+      verbose,
+      "Finding exact nearest neighbors from precomputed distances"
+    )
     D <- as.matrix(X)
     n <- nrow(D)
     if (length(k) != 1 || !is.finite(k) || k < 1 || k > n || k != floor(k)) {
@@ -711,6 +723,7 @@ get_nn <- function(X, k, exact = FALSE, n_threads = 0, verbose = FALSE) {
   }
   if (exact) {
     tsmessage(
+      verbose,
       "Finding exact nearest neighbors with k = ",
       k,
       " n_threads = ",
@@ -719,6 +732,7 @@ get_nn <- function(X, k, exact = FALSE, n_threads = 0, verbose = FALSE) {
     rnndescent::brute_force_knn(X, k = k, n_threads = n_threads)
   } else {
     tsmessage(
+      verbose,
       "Finding approximate nearest neighbors with k = ",
       k,
       " n_threads = ",
@@ -755,6 +769,7 @@ msp <- function(
   }
   validate_perplexity(perplexities, n)
   tsmessage(
+    verbose,
     "Calculating multi-scale P with perplexities from ",
     formatC(perplexities[1]),
     " to ",
@@ -766,6 +781,7 @@ msp <- function(
   shift_rows <- shift_affinity_rows(row_normalize, symmetrize)
   for (perplexity in perplexities) {
     tsmessage(
+      verbose,
       "Commencing calibration for perplexity = ",
       format_perps(perplexity)
     )
@@ -800,6 +816,7 @@ msp <- function(
 
   if (is.logical(row_normalize)) {
     tsmessage(
+      verbose,
       "Effective perplexity of multiscale P approx = ",
       formatC(stats::median(perpp(res$P)))
     )
@@ -832,25 +849,23 @@ idp <- function(
     perplexities <- idp_perps(n)
   }
   validate_perplexity(perplexities, n)
-  if (verbose) {
-    tsmessage(
-      "Searching for intrinsic dimensionality with perplexities from ",
-      formatC(perplexities[1]),
-      " to ",
-      formatC(last(perplexities))
-    )
-  }
+  tsmessage(
+    verbose,
+    "Searching for intrinsic dimensionality with perplexities from ",
+    formatC(perplexities[1]),
+    " to ",
+    formatC(last(perplexities))
+  )
 
   corr_dim_max <- -Inf
   idp <- 0
   idp_res <- NULL
   for (perplexity in perplexities) {
-    if (verbose) {
-      tsmessage(
-        "Commencing calibration for perplexity = ",
-        format_perps(perplexity)
-      )
-    }
+    tsmessage(
+      verbose,
+      "Commencing calibration for perplexity = ",
+      format_perps(perplexity)
+    )
     x2a_res <- x2aff(
       X = X,
       perplexity = perplexity,
@@ -873,14 +888,13 @@ idp <- function(
   if (idp <= 0) {
     stop("Unable to find an IDP: all correlation dimensions were -ve")
   }
-  if (verbose) {
-    tsmessage(
-      "Found IDP at perplexity = ",
-      formatC(idp),
-      " intrinsic dimensionality = ",
-      formatC(corr_dim_max)
-    )
-  }
+  tsmessage(
+    verbose,
+    "Found IDP at perplexity = ",
+    formatC(idp),
+    " intrinsic dimensionality = ",
+    formatC(corr_dim_max)
+  )
 
   idp_res$idp <- idp
   idp_res

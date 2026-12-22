@@ -306,7 +306,11 @@ smooth_knn_distances <-
     exact = FALSE,
     newton = FALSE
   ) {
-    tsmessage("Commencing smooth kNN distance calibration for k = ", formatC(k))
+    tsmessage(
+      verbose,
+      "Commencing smooth kNN distance calibration for k = ",
+      formatC(k)
+    )
 
     n <- if (methods::is(X, "dist")) attr(X, "Size") else nrow(X)
     validate_skd_k(k, n)

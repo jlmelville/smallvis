@@ -5,11 +5,11 @@ init_out <- function(Y_init, X, n, ndim, pca_preprocessed, verbose = FALSE) {
   switch(
     Y_init,
     pca = {
-      tsmessage("Initializing from PCA scores")
+      tsmessage(verbose, "Initializing from PCA scores")
       pca_init(X, ndim, pca_preprocessed, verbose)
     },
     rand = {
-      tsmessage("Initializing from random Gaussian")
+      tsmessage(verbose, "Initializing from random Gaussian")
       matrix(stats::rnorm(ndim * n, sd = 1), n)
     }
   )
@@ -42,17 +42,22 @@ pca_init <- function(X, ndim, pca_preprocessed, verbose = FALSE) {
 # RSpectra library is available, we use that instead, which allows for only the
 # top eigenvectors to be extracted. Otherwise, use the slower eigen routine.
 # A must contain symmetric nonnegative affinities with positive degrees.
-laplacian_eigenmap <- function(A, ndim = 2, use_RSpectra = TRUE) {
+laplacian_eigenmap <- function(
+  A,
+  ndim = 2,
+  use_RSpectra = TRUE,
+  verbose = FALSE
+) {
   n <- nrow(A)
   Dsq <- sqrt(spectral_degrees(A, ndim))
   S <- Matrix::t(A / Dsq) / Dsq
   if (
     use_RSpectra && ndim + 1 < n && requireNamespace("RSpectra", quietly = TRUE)
   ) {
-    tsmessage("Using RSpectra for eigenvectors")
+    tsmessage(verbose, "Using RSpectra for eigenvectors")
     res <- RSpectra::eigs_sym(S, k = ndim + 1, which = "LA")
   } else {
-    tsmessage("Using eigen for eigenvectors")
+    tsmessage(verbose, "Using eigen for eigenvectors")
     res <- eigen(as.matrix(S), symmetric = TRUE)
   }
   indices <- order(res$values, decreasing = TRUE)[seq_len(ndim) + 1]
@@ -61,7 +66,12 @@ laplacian_eigenmap <- function(A, ndim = 2, use_RSpectra = TRUE) {
 }
 
 # Use a normalized Laplacian. The UMAP approach, taken from version 0.2.1.
-normalized_spectral_init <- function(A, ndim = 2, use_RSpectra = TRUE) {
+normalized_spectral_init <- function(
+  A,
+  ndim = 2,
+  use_RSpectra = TRUE,
+  verbose = FALSE
+) {
   n <- nrow(A)
   # Normalized Laplacian: clear and close to UMAP code, but very slow in R
   # I <- diag(1, nrow = n, ncol = n)
@@ -76,7 +86,7 @@ normalized_spectral_init <- function(A, ndim = 2, use_RSpectra = TRUE) {
   if (
     use_RSpectra && ndim + 1 < n && requireNamespace("RSpectra", quietly = TRUE)
   ) {
-    tsmessage("Using RSpectra for eigenvectors")
+    tsmessage(verbose, "Using RSpectra for eigenvectors")
     k <- ndim + 1
     ncv <- min(n, max(2 * k + 1, floor(sqrt(n))))
     opt <- list(
@@ -88,7 +98,7 @@ normalized_spectral_init <- function(A, ndim = 2, use_RSpectra = TRUE) {
     vec_indices <- rev(order(res$values, decreasing = TRUE)[1:ndim])
     res <- Re(res$vectors[, vec_indices, drop = FALSE])
   } else {
-    tsmessage("Using eigen for eigenvectors")
+    tsmessage(verbose, "Using eigen for eigenvectors")
     res <- eigen(L, symmetric = FALSE)
     vec_indices <- order(res$values, decreasing = FALSE)[2:(ndim + 1)]
     res <- Re(res$vectors[, vec_indices, drop = FALSE])
@@ -148,6 +158,7 @@ pca_scores <- function(
       lambda <- res_mds$eig
       varex <- sum(lambda[1:ncol]) / sum(lambda)
       tsmessage(
+        verbose,
         "PCA (using classical MDS): ",
         ncol,
         " components explained ",
@@ -173,6 +184,7 @@ pca_scores <- function(
       lambda <- res$sdev^2
       varex <- sum(res$sdev[1:ncol]^2) / res$totalvar
       tsmessage(
+        verbose,
         "PCA (via irlba): ",
         ncol,
         " components explained ",
@@ -188,6 +200,7 @@ pca_scores <- function(
         lambda <- (s$d^2) / (nrow(X) - 1)
         varex <- sum(lambda[1:ncol]) / sum(lambda)
         tsmessage(
+          verbose,
           "PCA (via SVD): ",
           ncol,
           " components explained ",

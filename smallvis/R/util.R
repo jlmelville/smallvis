@@ -79,21 +79,9 @@ stime <- function() {
 }
 
 # message with a time stamp
-tsmessage <- function(
-  ...,
-  domain = NULL,
-  appendLF = TRUE,
-  force = FALSE,
-  time_stamp = TRUE
-) {
-  verbose <- get0("verbose", envir = sys.parent())
-
-  if (force || (!is.null(verbose) && verbose)) {
-    msg <- ""
-    if (time_stamp) {
-      msg <- paste0(stime(), " ")
-    }
-    message(msg, ..., domain = domain, appendLF = appendLF)
+tsmessage <- function(verbose, ..., appendLF = TRUE) {
+  if (verbose) {
+    message(stime(), " ", ..., domain = NULL, appendLF = appendLF)
     utils::flush.console()
   }
 }
@@ -140,6 +128,7 @@ nnat <- function(x) {
 summarize <- function(X, msg = "", verbose = FALSE) {
   summary_X <- summary(X, digits = max(3, getOption("digits") - 3))
   tsmessage(
+    verbose,
     msg,
     ": ",
     paste(names(summary_X), ":", summary_X, "|", collapse = "")

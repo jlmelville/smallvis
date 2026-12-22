@@ -91,10 +91,7 @@ smallvis_rep <- function(nrep = 10, keep_all = FALSE, ...) {
   }
 
   for (i in 1:nrep) {
-    # If verbose is not explicitly set to FALSE, it's TRUE by default
-    if (nnat(varargs$verbose) || is.null(varargs$verbose)) {
-      tsmessage("Starting embedding # ", i, " of ", nrep)
-    }
+    tsmessage(varargs$verbose, "Starting embedding # ", i, " of ", nrep)
     if (is.null(prepared)) {
       res <- do.call(smallvis, varargs)
       check_objective(res$costs)
@@ -313,15 +310,14 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
     for (i in seq_along(perps)) {
       perp <- perps[i]
       max_iter_step <- budgets[i]
-      if (nnat(final_args$verbose)) {
-        tsmessage(
-          "Optimizing at step perplexity ",
-          formatC(perp),
-          " for ",
-          max_iter_step,
-          " iterations"
-        )
-      }
+      tsmessage(
+        final_args$verbose,
+        "Optimizing at step perplexity ",
+        formatC(perp),
+        " for ",
+        max_iter_step,
+        " iterations"
+      )
       preliminary$perplexity <- perp
       preliminary$max_iter <- max_iter_step
       preliminary$epoch <- max_iter_step
@@ -339,24 +335,27 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
     max_iter <- final_args$max_iter
   }
 
-  if (nnat(final_args$verbose)) {
-    tsmessage(
-      "Optimizing at target perplexity ",
-      formatC(target_perplexity),
-      " for ",
-      max_iter,
-      " iterations"
-    )
-  }
+  tsmessage(
+    final_args$verbose,
+    "Optimizing at target perplexity ",
+    formatC(target_perplexity),
+    " for ",
+    max_iter,
+    " iterations"
+  )
   do.call(smallvis_run, final_args)
 }
 
 # Match positional and named arguments against the public API before adding
-# private runner controls. Keep omitted arguments omitted so dependent defaults
-# such as epoch and stop_lying_iter are evaluated for each actual run.
+# private runner controls. Resolve verbose for wrapper messages and leave
+# dependent defaults such as epoch and stop_lying_iter for each actual run.
 match_smallvis_args <- function(args) {
   call <- as.call(c(list(quote(smallvis)), args))
-  as.list(match.call(definition = smallvis, call = call))[-1]
+  matched <- as.list(match.call(definition = smallvis, call = call))[-1]
+  if (!"verbose" %in% names(matched)) {
+    matched$verbose <- formals(smallvis)$verbose
+  }
+  matched
 }
 
 # Utility function for perplexity step
