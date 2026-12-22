@@ -92,6 +92,49 @@ test_that("MDS", {
   test_grad("knnmmds", k = perp)
 })
 
+test_that("Sammon gradients use the objective's weights for duplicate inputs", {
+  X <- cbind(c(0, 0, 1, 3), 0)
+  Y <- cbind(c(0, 2, 1, 3), c(0, 0, 2, 0))
+  direction <- cbind(c(-1, 1, 0, 0), 0)
+  R <- as.matrix(stats::dist(X))
+  for (eps in c(.Machine$double.eps, 0.1)) {
+    cost <- cost_init(sammon(eps = eps), X, max_iter = 1)
+    objective <- function(y) {
+      D <- as.matrix(stats::dist(y))
+      sum((R - D)^2 / (R + eps)) / sum(R)
+    }
+    expect_equal(sum(cost_point(cost, Y)$pcost), objective(Y))
+    analytic <- sum(cost_grad(cost, Y)$G * direction)
+    for (h in c(1e-4, 1e-5, 1e-6)) {
+      numeric <- (objective(Y + h * direction) - objective(Y - h * direction)) /
+        (2 * h)
+      expect_equal(analytic, numeric, tolerance = 1e-7)
+    }
+    expect_equal(cost_grad(cost, X)$G, matrix(0, 4, 2))
+  }
+})
+
+test_that("Sammon mapping identifies undefined input weights", {
+  run <- function(X, ...) {
+    smallvis(
+      X,
+      method = "sammon",
+      scale = FALSE,
+      max_iter = 0,
+      ret_extra = TRUE,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ...
+    )
+  }
+  X <- cbind(c(0, 0, 1, 3), 0)
+  expect_error(run(X, eps = -1), "Sammon.*nonnegative eps")
+  expect_error(run(X * 0), "Sammon.*positive input distance")
+  expect_error(run(stats::dist(X), eps = 0), "Sammon.*duplicate.*positive eps")
+  expect_equal(run(X, Y_init = X)$costs, rep(0, 4))
+  expect_true(all(is.finite(run(unique(X), eps = 0)$costs)))
+})
+
 test_that("EE attraction stays finite when Gaussian weights underflow", {
   v <- c(0, 1, 2, 4, 7)
   X <- unname(cbind(v, v))

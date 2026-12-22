@@ -443,8 +443,13 @@ to the \code{method} parameter are:
   t-distribution with one degree of freedom, like t-SNE and LargeVis. This
   simplifies the gradient calculation compared to UMAP, so it runs faster.
   \item \code{"mmds"} Metric Multidimensional Scaling (Borg and Groenen,
-  2005), which reduces the "strain", i.e. the square loss between the input
-  and output distances.
+  2005), which minimizes stress, the sum of squared differences between
+  input and output distances.
+  \item \code{"sammon"} Sammon mapping weights each squared difference by
+  \code{1 / (d + eps)}, where \code{d} is the input distance. At least one input
+  distance must be positive. Duplicate points require positive \code{eps}
+  and receive large weights when it is small. If optimization diverges,
+  try starting duplicates together or increasing \code{eps}.
   \item \code{"gmmds"} Replaces the input Euclidean distances in
   \code{"mmds"} with geodesic distances calculated using k-nearest-neighbors,
   in the style of ISOMAP (Tenenbaum and co-workers, 2000). The value of

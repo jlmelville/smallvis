@@ -131,6 +131,9 @@ smmds <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
 }
 
 sammon <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
+  if (!is.numeric(eps) || length(eps) != 1L || !is.finite(eps) || eps < 0) {
+    stop("Sammon mapping requires finite nonnegative eps", call. = FALSE)
+  }
   lreplace(
     mmds(
       eps = eps,
@@ -148,21 +151,33 @@ sammon <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
         use_cpp = use_cpp,
         n_threads = n_threads
       )
-      cost$rsum_inv <- 1 / sum(cost$R)
+      total <- sum(cost$R)
+      if (total == 0) {
+        stop("Sammon mapping needs a positive input distance", call. = FALSE)
+      }
+      if (eps == 0 && any(cost$R[upper.tri(cost$R)] == 0)) {
+        stop(
+          "Sammon mapping with duplicate points needs positive eps",
+          call. = FALSE
+        )
+      }
+      cost$rsum_inv <- 1 / total
       cost
     },
     pfn = function(cost, Y) {
       cost <- cost_update(cost, Y)
-      cost$pcost <- colSums((cost$R - cost$D)^2 / (cost$R + cost$eps)) *
-        cost$rsum_inv
+      loss <- (cost$R - cost$D)^2 / (cost$R + cost$eps)
+      diag(loss) <- 0
+      cost$pcost <- colSums(loss) * cost$rsum_inv
       cost
     },
     gr = function(cost, Y) {
       cost <- cost_update(cost, Y)
-      cost$G <- k2g(
-        Y,
-        -4 * cost$rsum_inv * (cost$R - cost$D) / (cost$R * cost$D + cost$eps)
-      )
+      # The weight is fixed by the input distance. Only the derivative of
+      # the output distance introduces the extra division by D.
+      K <- (cost$D - cost$R) / ((cost$R + cost$eps) * cost$D)
+      K[cost$D == 0] <- 0
+      cost$G <- k2g(Y, 4 * cost$rsum_inv * K)
       cost
     }
   )
