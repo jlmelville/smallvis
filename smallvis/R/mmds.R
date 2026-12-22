@@ -20,7 +20,7 @@ mmds_init <- function(
   cost
 }
 
-# Metric MDS, minimizing strain.
+# Metric MDS, minimizing stress.
 mmds <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
   list(
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
@@ -79,15 +79,8 @@ mmds <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
 
 smmds <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
   lreplace(
-    mmds(use_cpp = use_cpp, n_threads = n_threads),
-    init = function(
-      cost,
-      X,
-      max_iter,
-      eps = .Machine$double.eps,
-      verbose = FALSE,
-      ret_extra = c()
-    ) {
+    mmds(eps = eps, use_cpp = use_cpp, n_threads = n_threads),
+    init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       cost <- mmds_init(
         cost,
         X,
@@ -183,7 +176,7 @@ gmmds <- function(
   n_threads = 0
 ) {
   lreplace(
-    mmds(use_cpp = use_cpp, n_threads = n_threads),
+    mmds(eps = eps, use_cpp = use_cpp, n_threads = n_threads),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       cost$R <- geodesic(
         X,
@@ -221,7 +214,7 @@ ballmmds <- function(
   n_threads = 1
 ) {
   lreplace(
-    mmds(use_cpp = use_cpp, n_threads = n_threads),
+    mmds(eps = eps, use_cpp = use_cpp, n_threads = n_threads),
     init = function(cost, X, max_iter, verbose = FALSE, ret_extra = c()) {
       cost <- mmds_init(
         cost = cost,
@@ -279,10 +272,6 @@ ballmmds <- function(
         }
       )
       res
-    },
-    update = function(cost, Y) {
-      cost$D <- calc_d(Y)
-      cost
     }
   )
 }

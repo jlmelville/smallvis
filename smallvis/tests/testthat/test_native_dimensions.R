@@ -1,3 +1,49 @@
+test_that("geodesic MDS uses the requested epsilon on both gradient paths", {
+  run <- function(use_cpp, eps) {
+    smallvis(
+      iris10,
+      method = "gmmds",
+      perplexity = 4,
+      eps = eps,
+      use_cpp = use_cpp,
+      n_threads = 2L,
+      max_iter = 1,
+      Y_init = iris10_Y,
+      eta = 0.01,
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  for (eps in c(.Machine$double.eps, 0.1)) {
+    expect_equal(run(TRUE, eps), run(FALSE, eps), tolerance = 1e-10)
+  }
+  expect_gt(max(abs(run(TRUE, 0.1) - run(TRUE, .Machine$double.eps))), 1e-3)
+})
+
+test_that("ball MDS uses native output distances with the requested threads", {
+  # Both distance implementations agree numerically, so observe dispatch.
+  native <- dist_cpp
+  workers <- integer()
+  local_mocked_bindings(dist_cpp = function(input, n_threads) {
+    if (ncol(input) == 2) {
+      workers <<- c(workers, n_threads)
+    }
+    native(input, n_threads)
+  })
+  smallvis(
+    iris10,
+    method = "ballmmds",
+    use_cpp = TRUE,
+    n_threads = 2L,
+    Y_init = iris10_Y,
+    max_iter = 1,
+    eta = 0.01,
+    epoch_callback = FALSE,
+    verbose = FALSE
+  )
+  expect_true(length(workers) > 0 && all(workers == 2L))
+})
+
 test_that("dense accelerated routes preserve general output dimensions", {
   X <- as.matrix(iris[1:12, 1:4])
   for (method in list("mmds", list("tsne", inp_kernel = "sigma"))) {
