@@ -44,16 +44,16 @@ embedding <- smallvis(
   Y_init = "spca",
   perplexity = 30,
   epoch_callback = FALSE,
-  n_threads = 1,
   verbose = FALSE
 )
 plot(embedding, col = as.integer(iris$Species), pch = 19)
 ```
 
-Dense t-SNE uses R by default. To try the compiled calibration and gradient calculations,
-add `use_cpp = TRUE` to the call above. See the
-[native acceleration example](https://jlmelville.github.io/smallvis/package/articles/barnes-hut.html#accelerate-a-dense-calculation)
-for thread settings.
+By default, smallvis uses C++ where available (`use_cpp = TRUE`) and runs serially
+(`n_threads = 0`). Set `use_cpp = FALSE` to use the earlier R implementations.
+Small numerical differences can change the embedding even with the same seed.
+For parallel execution, see the
+[thread settings example](https://jlmelville.github.io/smallvis/package/articles/barnes-hut.html#accelerate-a-dense-calculation).
 
 Set `ret_extra = TRUE` to return a list containing the embedding in `Y`, costs, and other diagnostics.
 Use `smallvis_rep()` to select the lowest-cost embedding from repeated random starts, or

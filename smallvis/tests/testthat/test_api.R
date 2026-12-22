@@ -16,9 +16,11 @@ test_that("basic return value", {
 })
 
 
+# The stored cost histories were recorded with R calibration.
 test_that("extra return values", {
   i10_tsne <- smallvis(
     iris10,
+    use_cpp = FALSE,
     Y_init = iris10_Y,
     perplexity = 5,
     epoch_callback = NULL,
@@ -47,6 +49,7 @@ test_that("extra return values", {
 test_that("extra return values and iter0 cost", {
   i10_tsne <- smallvis(
     iris10,
+    use_cpp = FALSE,
     Y_init = iris10_Y,
     perplexity = 5,
     epoch_callback = NULL,
@@ -244,6 +247,7 @@ test_that("sammon", {
 test_that("smmds", {
   res <- smallvis(
     iris10,
+    use_cpp = FALSE,
     Y_init = iris10_Y,
     method = "smmds",
     eta = 0.001,
@@ -673,6 +677,7 @@ test_that("Miscellany", {
     iris10,
     Y_init = iris10_Y,
     method = "rsrnerv",
+    use_cpp = FALSE,
     eta = 0.1,
     perplexity = 5,
     epoch_callback = NULL,
@@ -737,6 +742,7 @@ test_that("Miscellany", {
     iris10,
     Y_init = iris10_Y,
     method = "basne",
+    use_cpp = FALSE,
     eta = 0.1,
     perplexity = 5,
     epoch_callback = NULL,
@@ -754,6 +760,7 @@ test_that("Miscellany", {
     iris10,
     Y_init = iris10_Y,
     method = "btasne",
+    use_cpp = FALSE,
     eta = 0.1,
     perplexity = 5,
     epoch_callback = NULL,

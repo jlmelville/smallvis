@@ -1,5 +1,11 @@
 # smallvis 0.0.2.9001
 
+* `smallvis()`, `smallvis_rep()` and `smallvis_perpstep()` now default to
+  `use_cpp = TRUE`. Execution stays serial by default (`n_threads = 0`).
+  Small numerical differences can change fitted coordinates and stopping
+  times even with the same random seed. To repeat a fit that used the
+  previous default, specify `use_cpp = FALSE`.
+
 * `use_cpp = TRUE` now accelerates dense Gaussian calibration for multiscale
   and intrinsic dimensionality perplexities on coordinate inputs. Native
   calibration also supports `ret_extra = "dint"` for a single perplexity

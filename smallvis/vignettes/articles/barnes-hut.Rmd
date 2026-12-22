@@ -71,16 +71,15 @@ compute the starting coordinates.
 
 ## Accelerate a dense calculation
 
-For dense t-SNE, `use_cpp = TRUE` enables native calibration and gradient calculations. It retains
-the dense pairwise representation, so this speeds up a calculation without removing its quadratic
-memory requirement:
+Dense t-SNE uses native calibration and gradient calculations by default. Set
+`n_threads` to use more than one worker. The dense pairwise representation still
+requires quadratic memory.
 
 ```{r native}
 native_fit <- smallvis(
   iris,
   Y_init = "spca",
   perplexity = 30,
-  use_cpp = TRUE,
   n_threads = 2,
   epoch_callback = FALSE,
   verbose = FALSE
@@ -88,9 +87,11 @@ native_fit <- smallvis(
 dim(native_fit)
 ```
 
-Native acceleration covers selected calculations and methods. The specialized dense gradient
-kernels use two output dimensions; other dimensions use the general R calculations for those steps.
-`use_cpp = TRUE` therefore does not imply that every stage or every method runs in C++.
+To compare with earlier dense fits, set `use_cpp = FALSE`. Small numerical differences
+can change the final coordinates even with the same seed. Keep the backend fixed
+when comparing methods. The specialized dense gradient kernels use two output
+dimensions. Other dimensions use R for those steps. Tree and FFT methods still
+use native code regardless of this setting.
 
 ## Choose a thread count
 

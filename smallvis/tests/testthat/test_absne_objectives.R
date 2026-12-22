@@ -92,12 +92,11 @@ test_that("ABSSNE scores and gradients agree with the Gaussian AB divergence", {
     c(0, 0),
     c(0.75, 0.5)
   )
-  for (i in seq_len(nrow(cases))) {
-    alpha <- cases[i, 1]
-    lambda <- cases[i, 2]
+  check_gradient <- function(alpha, lambda, use_cpp) {
     result <- smallvis(
       X,
       method = list("abssne", alpha = alpha, lambda = lambda),
+      use_cpp = use_cpp,
       scale = FALSE,
       perplexity = 4,
       Y_init = Y,
@@ -111,7 +110,7 @@ test_that("ABSSNE scores and gradients agree with the Gaussian AB divergence", {
     }
     expect_equal(sum(result$costs), ref(Y), tolerance = 1e-10)
     cost <- cost_init(
-      abssne(4, alpha = alpha, lambda = lambda),
+      abssne(4, alpha = alpha, lambda = lambda, use_cpp = use_cpp),
       X,
       max_iter = 2
     )
@@ -122,6 +121,10 @@ test_that("ABSSNE scores and gradients agree with the Gaussian AB divergence", {
       expected,
       tolerance = 1e-7
     )
+  }
+  for (i in seq_len(nrow(cases))) {
+    check_gradient(cases[i, 1], cases[i, 2], use_cpp = FALSE)
+    check_gradient(cases[i, 1], cases[i, 2], use_cpp = TRUE)
   }
 })
 

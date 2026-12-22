@@ -13,11 +13,11 @@ test_that("coordinates and precomputed distances give the same Gaussian affiniti
       ...
     )
   }
-  expect_equal(run(X)$P, run(stats::dist(X))$P, tolerance = 1e-10)
-  expect_equal(
-    run(stats::dist(X), use_cpp = TRUE)$P,
-    run(stats::dist(X), use_cpp = FALSE)$P
-  )
+  # Distances use R calibration. Native rows start from independent precisions.
+  distances <- run(stats::dist(X), use_cpp = FALSE)$P
+  expect_equal(run(X, use_cpp = FALSE)$P, distances, tolerance = 1e-10)
+  expect_equal(run(stats::dist(X), use_cpp = TRUE)$P, distances)
+  expect_equal(run(X, use_cpp = TRUE)$P, distances, tolerance = 1e-4)
   expect_equal(
     run(X, method = list("tsne", inp_kernel = "exp"))$P,
     run(stats::dist(X), method = list("tsne", inp_kernel = "exp"))$P,

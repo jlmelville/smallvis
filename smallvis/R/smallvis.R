@@ -296,21 +296,23 @@
 #'   expensive-to-calculate values to return, which will be returned in addition
 #'   to those value which are returned when this value is \code{TRUE}. See the
 #'   \code{Value} section for details.
-#' @param n_threads Nonnegative integer number of worker threads. Default is
-#'   0, which means no multi-threading. Mainly affects the calculation of things
-#'   like distance matrices and perplexity calibration if you set
-#'   \code{use_cpp = TRUE}. The thread count also applies to neighbor search,
-#'   shortest paths in \code{"gmmds"}, Barnes-Hut forces, and FFT sparse
-#'   edge calculations.
-#' @param use_cpp If \code{TRUE} use multi-threaded C++ code for some
-#'   calculations. Default is \code{FALSE}. For coordinate inputs this includes
-#'   dense Gaussian calibration at each multiscale or IDP perplexity. Use
-#'   \code{n_threads} to parallelize rows. IDP compares candidates in order
-#'   and rechecks close scores in R. Calibration also uses R for \code{dist}
-#'   inputs or when raw weights risk underflow without row normalization. The
-#'   specialized gradient and Student-weight kernels require two output
-#'   dimensions. Other dimensions use the general R calculations for those
-#'   steps.
+#' @param n_threads Nonnegative integer number of worker threads. The default
+#'   \code{0} runs serially. This controls parallel distance calculations,
+#'   perplexity calibration, neighbor search, shortest paths in \code{"gmmds"},
+#'   Barnes-Hut forces and FFT sparse edge calculations.
+#' @param use_cpp Use C++ implementations where available. The default is
+#'   \code{TRUE}. Set \code{use_cpp = FALSE} to use the previous R defaults
+#'   for these calculations. Small numerical differences can change the
+#'   optimization path even with the same random seed. For reproducible
+#'   comparisons, specify the backend explicitly.
+#'
+#'   C++ handles dense Gaussian calibration on coordinates, including each
+#'   multiscale or IDP perplexity. IDP compares candidates in order and
+#'   rechecks close scores in R. Calibration also uses R for \code{dist}
+#'   inputs or when raw weights risk underflow without row normalization.
+#'   Specialized dense gradient and Student-weight kernels require two output
+#'   dimensions. Other dimensions use R for those steps. Calculations with
+#'   only a native implementation still use it with \code{use_cpp = FALSE}.
 #' @param eps Set epsilon for avoiding division-by-zero errors. Default is
 #'   \code{.Machine$double.eps}, but if you see inconsistent convergence results
 #'   with optimizer that should be reducing the cost each iteration, then try
@@ -780,7 +782,7 @@ smallvis <- function(
   tol_wait = 15,
   ret_extra = FALSE,
   n_threads = 0,
-  use_cpp = FALSE,
+  use_cpp = TRUE,
   bh = FALSE,
   theta = 0.5,
   eps = .Machine$double.eps,
@@ -828,7 +830,7 @@ smallvis_run <- function(
   tol_wait = 15,
   ret_extra = FALSE,
   n_threads = 0,
-  use_cpp = FALSE,
+  use_cpp = TRUE,
   bh = FALSE,
   theta = 0.5,
   eps = .Machine$double.eps,

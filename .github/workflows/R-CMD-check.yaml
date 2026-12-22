@@ -44,7 +44,7 @@ jobs:
           working-directory: smallvis
           args: 'c("--no-manual")'
           error-on: '"warning"'
-      - name: Run native package tests under ASan and UBSan
+      - name: Check both backends and native kernels under ASan and UBSan
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.dependencies.outcome == 'success' }}
         working-directory: smallvis
         shell: bash
@@ -63,7 +63,7 @@ jobs:
           LD_PRELOAD="$(gcc -print-file-name=libasan.so)" Rscript --vanilla -e '
             Sys.unsetenv("LD_PRELOAD")
             stopifnot(requireNamespace("zufft", quietly = TRUE))
-            testthat::test_local(filter = "^(fft_tsne|geodesic|mutual_repulsion|native_perplexity)$", load_package = "installed",
+            testthat::test_local(filter = "^(backends|fft_tsne|geodesic|mutual_repulsion|native_perplexity)$", load_package = "installed",
                                  reporter = "summary", stop_on_warning = TRUE)
           '
 

@@ -34,7 +34,6 @@ embedding <- smallvis(
   Y_init = "spca",
   perplexity = 30,
   epoch_callback = FALSE,
-  n_threads = 1,
   verbose = FALSE
 )
 dim(embedding)
@@ -55,6 +54,12 @@ The coordinates describe a neighborhood embedding: nearby points are the relatio
 tries to preserve. The [perplexity experiments](perplexity.html) show how changing the neighborhood
 size changes the picture.
 
+By default, smallvis uses C++ where available (`use_cpp = TRUE`) and runs serially
+(`n_threads = 0`). For comparisons with older fits that used the R backend, set
+`use_cpp = FALSE`. Even with a fixed seed, small numerical differences can change
+the optimization path. See [thread settings](barnes-hut.html#choose-a-thread-count)
+for parallel execution.
+
 ## Inspect the result
 
 Set `ret_extra = TRUE` to return a list containing the coordinates in `Y`, final objective
@@ -67,7 +72,6 @@ fit <- smallvis(
   perplexity = 30,
   ret_extra = TRUE,
   epoch_callback = FALSE,
-  n_threads = 1,
   verbose = FALSE
 )
 c(iterations = fit$iter, final_cost = sum(fit$costs))
