@@ -253,6 +253,9 @@ create_cost <- function(
     names(methodlist),
     c("perplexity", "use_cpp", "n_threads")
   )]
+  if (!custom) {
+    cost$smallvis_controls$method <- method
+  }
   if (is.null(cost$smallvis_controls$perplexity)) {
     cost$smallvis_controls$perplexity <- methodlist$k
   }

@@ -55,7 +55,10 @@ Optimizers and their parameters include:
       \code{final_momentum} at this iteration.
     \item{\code{min_gain}} Minimum per-coordinate gain.
   }
-  Set these options inside the \code{opt} list.
+  Set these options inside the \code{opt} list. Explicitly selecting
+  either optimizer gives a fixed rate of 500 unless the list specifies
+  \code{eta}. Omit \code{opt} to use the t-SNE default rate, or specify
+  \code{opt = list("dbd", eta = "openTSNE")} when setting other options.
   \item{\code{"adam"}} Adam.
   \itemize{
     \item{\code{eta}} Initial learning rate.

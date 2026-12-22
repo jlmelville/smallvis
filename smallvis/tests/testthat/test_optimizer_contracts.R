@@ -284,6 +284,49 @@ test_that("optimizer case preserves the solver, rate schedule and phase changes"
   expect_identical(mize_fit$opt[[1]], "L-BFGS")
 })
 
+test_that("only built-in t-SNE defaults to the phase-dependent DBD rate", {
+  fit <- function(method = "tsne", ..., fun = smallvis) {
+    set.seed(42)
+    fun(
+      X = iris10,
+      method = method,
+      perplexity = 3,
+      exaggeration_factor = 4,
+      stop_lying_iter = 2,
+      late_exaggeration_factor = 2,
+      start_late_lying_iter = 5,
+      max_iter = 7,
+      epoch = 1,
+      tol = 0,
+      min_cost = -Inf,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ...
+    )
+  }
+
+  # Updates 1 and 2 use early exaggeration. Late exaggeration starts
+  # after update 5. Check the trajectory without using the phase-rate code.
+  rate <- function(i) nrow(iris10) / (4 * c(4, 4, 1, 1, 1, 2, 2)[i])
+  for (method in list("tsne", list("TsNe", repulsion = "bh", nn = "exact"))) {
+    expect_equal(fit(method), fit(method, eta = rate))
+    expect_identical(fit(method, ret_extra = TRUE)$opt$eta, "openTSNE")
+  }
+  for (fun in list(
+    function(...) smallvis_rep(nrep = 2, ...),
+    function(...) smallvis_perpstep(step_iter = 2, ...)
+  )) {
+    expect_equal(fit(fun = fun), fit(eta = "openTSNE", fun = fun))
+  }
+  for (method in list("ssne", list("tsneu"), function(perplexity) {
+    tsne(perplexity)
+  })) {
+    expect_equal(fit(method), fit(method, eta = 500))
+  }
+  expect_equal(fit(opt = "dbd"), fit(eta = 500))
+  expect_equal(fit(opt = list("dbd", eta = "openTSNE")), fit())
+})
+
 test_that("top-level DBD settings apply only when opt is omitted", {
   base <- list(
     X = iris10,

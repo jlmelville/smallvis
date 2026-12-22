@@ -87,9 +87,10 @@ native_fit <- smallvis(
 dim(native_fit)
 ```
 
-To compare with earlier dense fits, set `use_cpp = FALSE`. Small numerical differences
-can change the final coordinates even with the same seed. Keep the backend fixed
-when comparing methods. The specialized dense gradient kernels use two output
+For earlier dense t-SNE fits that used R and the fixed learning rate, set
+`use_cpp = FALSE` and `eta = 500`. Small numerical differences can change the
+final coordinates even with the same seed. Keep the backend fixed when
+comparing methods. The specialized dense gradient kernels use two output
 dimensions. Other dimensions use R for those steps. Tree and FFT methods still
 use native code regardless of this setting.
 

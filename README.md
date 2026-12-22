@@ -49,6 +49,10 @@ embedding <- smallvis(
 plot(embedding, col = as.integer(iris$Species), pch = 19)
 ```
 
+The default t-SNE learning rate (`eta = "openTSNE"`) is the number of observations
+divided by four and by the current exaggeration factor. Set `eta = 500` for the
+previous fixed rate.
+
 By default, smallvis uses C++ where available (`use_cpp = TRUE`) and runs serially
 (`n_threads = 0`). Set `use_cpp = FALSE` to use the earlier R implementations.
 Small numerical differences can change the embedding even with the same seed.

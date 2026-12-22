@@ -72,15 +72,17 @@ supported settings. Longer experiments compare [L-BFGS](opt.html),
 
 ## Use exaggeration
 
-Early exaggeration strengthens attractive interactions for an initial phase. In this t-SNE run,
-input probabilities are multiplied by 4 for the first 100 iterations:
+Early exaggeration strengthens attractive interactions for an initial phase.
+For t-SNE, the default learning rate (`eta = "openTSNE"`) is the number of
+observations divided by four, then divided by the active exaggeration factor.
+With 150 observations and fourfold exaggeration, the first 100 updates below
+use 9.375. The remaining updates use 37.5.
 
 ```{r exaggeration}
 exaggerated_fit <- smallvis(
   iris,
   Y_init = "spca",
   perplexity = 30,
-  eta = 100,
   exaggeration_factor = 4,
   stop_lying_iter = 100,
   epoch_callback = FALSE,
@@ -89,7 +91,12 @@ exaggerated_fit <- smallvis(
 )
 ```
 
-`late_exaggeration_factor` and `start_late_lying_iter` enable a later phase; the
+Set `eta = 500` to recover the previous fixed rate. Other methods using the
+default delta-bar-delta optimizer still use 500. When you supply `opt`, put
+the rate inside the list, for example `opt = list("dbd", eta = "openTSNE", momentum = 0.6)`.
+
+The rate also adjusts during late exaggeration. The arguments
+`late_exaggeration_factor` and `start_late_lying_iter` enable this phase. The
 [late exaggeration experiments](lexagg.html) explore its effect. Function-based line searches are
 restricted to configurations whose objective and gradient agree; smallvis reports unsupported
 combinations rather than silently treating them as ordinary optimization.

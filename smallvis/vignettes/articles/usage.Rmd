@@ -54,8 +54,12 @@ The coordinates describe a neighborhood embedding: nearby points are the relatio
 tries to preserve. The [perplexity experiments](perplexity.html) show how changing the neighborhood
 size changes the picture.
 
+The default t-SNE [learning rate](optimization.html#use-exaggeration) is
+`eta = "openTSNE"`. With 150 rows and no exaggeration, the rate is 37.5.
+To reproduce an older fit that used the fixed rate, set `eta = 500`.
+
 By default, smallvis uses C++ where available (`use_cpp = TRUE`) and runs serially
-(`n_threads = 0`). For comparisons with older fits that used the R backend, set
+(`n_threads = 0`). If the earlier fit also used the R backend, add
 `use_cpp = FALSE`. Even with a fixed seed, small numerical differences can change
 the optimization path. See [thread settings](barnes-hut.html#choose-a-thread-count)
 for parallel execution.

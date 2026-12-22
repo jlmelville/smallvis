@@ -1,10 +1,15 @@
 # smallvis 0.0.2.9001
 
+* With `opt` omitted, t-SNE now defaults to `eta = "openTSNE"` for all
+  repulsion methods. The rate is `N / 4` divided by the current exaggeration
+  factor. Set `eta = 500` for the previous rate. Other embedding methods
+  and explicitly supplied optimizers keep their defaults.
+
 * `smallvis()`, `smallvis_rep()` and `smallvis_perpstep()` now default to
   `use_cpp = TRUE`. Execution stays serial by default (`n_threads = 0`).
   Small numerical differences can change fitted coordinates and stopping
-  times even with the same random seed. To repeat a fit that used the
-  previous default, specify `use_cpp = FALSE`.
+  times even with the same random seed. To select the previous R backend,
+  specify `use_cpp = FALSE`.
 
 * `use_cpp = TRUE` now accelerates dense Gaussian calibration for multiscale
   and intrinsic dimensionality perplexities on coordinate inputs. Native

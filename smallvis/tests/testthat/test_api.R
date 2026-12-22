@@ -1,3 +1,4 @@
+# Stored t-SNE coordinates use the historical fixed learning rate.
 # fmt: skip
 expected_Y <- matrix(c(
   -188.6, 160.2, 81.5, 182.8, -247, -266.6, 41.8, -125.2, 298.6, 62.5,
@@ -7,6 +8,7 @@ expected_Y <- matrix(c(
 test_that("basic return value", {
   i10_tsne <- smallvis(
     iris10,
+    eta = 500,
     Y_init = iris10_Y,
     perplexity = 5,
     epoch_callback = NULL,
@@ -20,6 +22,7 @@ test_that("basic return value", {
 test_that("extra return values", {
   i10_tsne <- smallvis(
     iris10,
+    eta = 500,
     use_cpp = FALSE,
     Y_init = iris10_Y,
     perplexity = 5,
@@ -49,6 +52,7 @@ test_that("extra return values", {
 test_that("extra return values and iter0 cost", {
   i10_tsne <- smallvis(
     iris10,
+    eta = 500,
     use_cpp = FALSE,
     Y_init = iris10_Y,
     perplexity = 5,
@@ -158,6 +162,7 @@ test_that("early and late exaggeration", {
 test_that("tsne with knn kernel", {
   res <- smallvis(
     ui10,
+    eta = 500,
     Y_init = iris10_Y,
     perplexity = 5,
     epoch_callback = NULL,
@@ -1006,6 +1011,7 @@ test_that("repeated runs", {
 test_that("multiple equal perplexities same as one perplexity", {
   i10_tsne <- smallvis(
     iris10,
+    eta = 500,
     Y_init = iris10_Y,
     perplexity = rep(5, 10),
     epoch_callback = NULL,
@@ -1017,6 +1023,7 @@ test_that("multiple equal perplexities same as one perplexity", {
 test_that("multiple perplexities", {
   i10_tsne <- smallvis(
     iris10,
+    eta = 500,
     Y_init = iris10_Y,
     perplexity = c(rep(5, 5), rep(6, 5)),
     epoch_callback = NULL,
@@ -1059,6 +1066,7 @@ test_that("opt-SNE eta", {
 test_that("multiscale perplexities", {
   iris10_mstsne <- smallvis(
     iris10,
+    eta = 500,
     verbose = FALSE,
     epoch_callback = NULL,
     perplexity = list("multiscale"),

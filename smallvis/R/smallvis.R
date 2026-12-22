@@ -240,12 +240,15 @@
 #'   \code{mom_switch_iter = 250}, a stopping criterion met at update 50
 #'   ends exaggeration after update 51. Momentum changes after update 201,
 #'   150 updates later. A switch specified in the \code{opt} list stays fixed.
-#' @param eta Learning rate for delta-bar-delta. A positive number gives a
-#'   fixed rate. \code{"optsne"} fixes it at the number of observations divided
-#'   by \code{exaggeration_factor}. \code{"openTSNE"} uses \eqn{N/(4\alpha)},
-#'   where \eqn{N} is the number of observations and \eqn{\alpha} is the
-#'   current exaggeration factor (1 outside exaggeration). The 4 accounts for
-#'   the factor of 4 in the smallvis t-SNE gradient.
+#' @param eta Learning rate when \code{opt} is omitted. For \code{"tsne"},
+#'   the default \code{"openTSNE"} uses \eqn{N/(4\alpha)}, where \eqn{N} is
+#'   the number of observations and \eqn{\alpha} is the current exaggeration
+#'   factor (1 outside early or late exaggeration). The 4 accounts for the
+#'   factor of 4 in the smallvis t-SNE gradient. This applies to all t-SNE
+#'   repulsion methods. Set \code{eta = 500} to reproduce the previous rate.
+#'   Other methods using the default delta-bar-delta optimizer still use 500.
+#'   A positive number fixes the rate. \code{"optsne"} fixes it at \eqn{N}
+#'   divided by \code{exaggeration_factor}.
 #' @param min_gain Minimum per-coordinate gain for delta-bar-delta.
 #' @param opt Optional optimizer specification. Optimizer names are
 #'   case-insensitive. Built-in names such as \code{"nag"} and \code{"dbd"}
@@ -586,8 +589,8 @@
 #' # Early Exaggeration
 #' tsne_early_ex <- smallvis(iris, exaggeration_factor = 4, stop_lying_iter = 100)
 #'
-#' # DBD with the openTSNE learning rate through both phases
-#' smallvis(iris, eta = "openTSNE", exaggeration_factor = 12,
+#' # Default t-SNE rate on 150 rows, 3.125 during exaggeration and 37.5 after
+#' smallvis(iris, exaggeration_factor = 12,
 #'          stop_lying_iter = 250, mom_switch_iter = 250,
 #'          epoch_callback = FALSE)
 #'
@@ -768,7 +771,7 @@ smallvis <- function(
   momentum = 0.5,
   final_momentum = 0.8,
   mom_switch_iter = stop_lying_iter + 150,
-  eta = 500,
+  eta = "openTSNE",
   min_gain = 0.01,
   opt = list("dbd"),
   exaggeration_factor = 1,
@@ -816,7 +819,7 @@ smallvis_run <- function(
   momentum = 0.5,
   final_momentum = 0.8,
   mom_switch_iter = stop_lying_iter + 150,
-  eta = 500,
+  eta = "openTSNE",
   min_gain = 0.01,
   opt = list("dbd"),
   exaggeration_factor = 1,
@@ -973,6 +976,9 @@ smallvis_run <- function(
   # Optimizer
   default_dbd <- missing(opt)
   opt_list <- if (default_dbd) {
+    if (missing(eta) && !identical(cost_fn$smallvis_controls$method, "tsne")) {
+      eta <- 500
+    }
     list(
       "dbd",
       momentum = momentum,
