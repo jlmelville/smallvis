@@ -45,7 +45,9 @@
 #'   It counts non-self neighbors and may be any integer from 1 to the number
 #'   of observations minus 1. The graph includes an undirected edge when either
 #'   observation selects the other. Tied neighbor identities may differ between
-#'   coordinate and distance input.
+#'   coordinate and distance input. Dijkstra's algorithm finds shortest paths
+#'   from each observation. For disconnected pairs, the original input
+#'   distance is used.
 #'   \item \code{"asne"} The original asymmetric Stochastic Neighbor Embedding
 #'   method of Roweis and Hinton (2002).
 #'   \item \code{"ssne"} The symmetric SNE method of Cook and co-workers (2007).

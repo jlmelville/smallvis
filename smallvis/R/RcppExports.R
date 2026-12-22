@@ -117,6 +117,10 @@ fft_stencil_cpp <- function(first, stride, wx, wy) {
     .Call(`_smallvis_fft_stencil_cpp`, first, stride, wx, wy)
 }
 
+geodesic_distances_cpp <- function(graph, n_threads) {
+    .Call(`_smallvis_geodesic_distances_cpp`, graph, n_threads)
+}
+
 dist2_cpp <- function(input, n_threads = 1L) {
     .Call(`_smallvis_dist2_cpp`, input, n_threads)
 }

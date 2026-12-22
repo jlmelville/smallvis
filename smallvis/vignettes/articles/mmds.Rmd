@@ -61,8 +61,9 @@ sure this exists in the literature under a better name, I just don't know what
 it's called. This method is like taking Metric MDS but applying it to the ideas
 of [Isomap](https://dx.doi.org/10.1126/science.290.5500.2319): instead of
 reproducing the Euclidean distances of the input space, use the geodesic
-distances. The geodesic distances are estimated by Floyd's algorithm on the
-k-nearest neighbor distances, where $k$ must be chosen by the user, making it a
+distances. The original experiments used Floyd's algorithm to find shortest
+paths on the k-nearest neighbor graph. Current versions of `smallvis` use
+Dijkstra's algorithm from each point. The user chooses $k$, making it a
 user-adjustable parameter like the perplexity in SNE. Too low a value of $k$
 leads to a disconnected graph, in which case we use the Euclidean distance.
 `smallvis` will log to the console when this happens. In the examples below, to
@@ -185,8 +186,8 @@ iris_gmmds <- smallvis(
 ### Ball-MMDS and knn-MMDS
 
 A limiting factor for the use of Isomap-like algorithms like GMMDS is that they
-require the geodesic distances to be calculated, which normally involves
-Floyd's algorithm, which is O(N^3) in time complexity. Inspired by
+require all pairs of geodesic distances. The original implementation used
+Floyd's algorithm, which takes $O(N^3)$ time. Inspired by
 [Stochastic Proximity Embedding](http://dx.doi.org/10.1073/pnas.242424399),
 we could try another strategy to deal with long distances: ignore them unless
 they are too short. In terms of geodesics versus Euclidean distances, the

@@ -1,5 +1,11 @@
 # smallvis 0.0.2.9001
 
+* `gmmds` computes shortest paths with Dijkstra's algorithm and can process
+  multiple starting points in parallel with `n_threads`. Long paths that were
+  previously treated as disconnected now retain their geodesic distances.
+  `ballmmds` selects its radius using base R. Neither method needs Rfast,
+  which has been removed from the package dependencies.
+
 * `vizier` is now optional. The default callback chooses `vizier` if installed
   or base R graphics otherwise, once per call to `smallvis()`, `smallvis_rep()`
   or `smallvis_perpstep()`.

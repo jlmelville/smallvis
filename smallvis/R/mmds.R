@@ -240,7 +240,8 @@ ballmmds <- function(
         n_threads = n_threads
       )
       rs <- cost$R[upper.tri(cost$R)]
-      rmax <- Rfast::nth(rs, max(1, round(f * length(rs))))
+      index <- max(1, round(f * length(rs)))
+      rmax <- sort(rs, partial = index)[index]
       tsmessage(verbose, "f = ", formatC(f), " rmax = ", formatC(rmax))
       cost$rmax <- rmax
 
@@ -366,7 +367,7 @@ knnmmds <- function(
   )
 }
 
-# Given data X and k nearest neighbors, return a geodisic distance matrix
+# Given data X and k nearest neighbors, return a geodesic distance matrix
 # Disconnections are treated by using the Euclidean distance.
 geodesic <- function(
   X,
@@ -379,8 +380,7 @@ geodesic <- function(
   tsmessage(verbose, "Calculating geodesic distances with k = ", k)
 
   R <- knn_dist(X, k, n_threads = n_threads, verbose = verbose)
-  # The hard work is done by Rfast's implementation of Floyd's algorithm
-  G <- Rfast::floyd(R)
+  G <- geodesic_distances_cpp(R, n_threads)
   if (any(is.infinite(G)) && fill) {
     tsmessage(
       verbose,

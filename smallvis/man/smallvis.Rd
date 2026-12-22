@@ -223,7 +223,8 @@ to those value which are returned when this value is \code{TRUE}. See the
 0, which means no multi-threading. Mainly affects the calculation of things
 like distance matrices and perplexity calibration if you set
 \code{use_cpp = TRUE}. The thread count also applies to neighbor search,
-Barnes-Hut forces, and FFT sparse edge calculations.}
+shortest paths in \code{"gmmds"}, Barnes-Hut forces, and FFT sparse
+edge calculations.}
 
 \item{use_cpp}{If \code{TRUE} use multi-threaded C++ code for some
 calculations. Default is \code{FALSE}. This won't speed up all steps and

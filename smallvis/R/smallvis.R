@@ -300,7 +300,8 @@
 #'   0, which means no multi-threading. Mainly affects the calculation of things
 #'   like distance matrices and perplexity calibration if you set
 #'   \code{use_cpp = TRUE}. The thread count also applies to neighbor search,
-#'   Barnes-Hut forces, and FFT sparse edge calculations.
+#'   shortest paths in \code{"gmmds"}, Barnes-Hut forces, and FFT sparse
+#'   edge calculations.
 #' @param use_cpp If \code{TRUE} use multi-threaded C++ code for some
 #'   calculations. Default is \code{FALSE}. This won't speed up all steps and
 #'   you will want to use this in conjunction with \code{n_threads}. The
