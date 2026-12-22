@@ -226,7 +226,7 @@ shared controls present in its formals.</p></dd>
 <dt id="arg-epoch-callback">epoch_callback<a class="anchor" aria-label="anchor" href="#arg-epoch-callback"></a></dt>
 <dd><p>Function to call after each epoch. See the
 "Visualization callback" section. By default the current set of
-coordinates will be plotted. Set to<code>FALSE</code> or <code>NULL</code> to turn
+coordinates will be plotted. Set to <code>FALSE</code> or <code>NULL</code> to turn
 this off.</p></dd>
 
 
@@ -636,9 +636,11 @@ good default place to start.</p>
 
 
 
-<p>During the optimization, the vizier package
-(<a href="https://www.github.com/jlmelville/vizier" class="external-link">https://www.github.com/jlmelville/vizier</a>) is used for visualization.
-A custom <code>epoch_callback</code> takes one to five arguments. It receives,
+<p>With <code>epoch_callback = TRUE</code>, smallvis plots the coordinates using
+<span class="pkg">vizier</span> if installed and base R graphics otherwise. The plotter is
+chosen once per call, including across repeats or perplexity steps.
+For <span class="pkg">vizier</span> plots, run <code>pak::pak("jlmelville/vizier")</code>.</p>
+<p>A custom <code>epoch_callback</code> takes one to five arguments. It receives,
 in order, the coordinates <code>Y</code>, iteration number, cost, method object
 and optimizer. Only the first argument is required. A trailing <code>...</code>
 counts as one argument, so <code>function(Y, ...)</code> receives the coordinates
@@ -820,8 +822,7 @@ Using global t-SNE to preserve inter-cluster data structure.
 <span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># tsne is the default. verbose = TRUE logs progress to console</span></span></span>
-<span class="r-in"><span><span class="co"># Also automatically uses github vizier package for plotting coordinates</span></span></span>
-<span class="r-in"><span><span class="co"># during optimization</span></span></span>
+<span class="r-in"><span><span class="co"># Plots progress with vizier if installed, or with base R graphics.</span></span></span>
 <span class="r-in"><span><span class="va">tsne_iris</span> <span class="op">&lt;-</span> <span class="fu">smallvis</span><span class="op">(</span><span class="va">iris</span>, perplexity <span class="op">=</span> <span class="fl">50</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Can use a custom epoch_callback for visualization</span></span></span>

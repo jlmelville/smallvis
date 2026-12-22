@@ -2,6 +2,13 @@
 
 ## smallvis 0.0.2.9001
 
+- `vizier` is now optional. The default callback chooses `vizier` if
+  installed or base R graphics otherwise, once per call to
+  [`smallvis()`](https://jlmelville.github.io/smallvis/package/reference/smallvis.md),
+  [`smallvis_rep()`](https://jlmelville.github.io/smallvis/package/reference/smallvis_rep.md)
+  or
+  [`smallvis_perpstep()`](https://jlmelville.github.io/smallvis/package/reference/smallvis_perpstep.md).
+
 - Progress messages for repeats, perplexity steps and spectral
   initialization now follow the fit’s `verbose` setting even when a
   global variable has the same name.

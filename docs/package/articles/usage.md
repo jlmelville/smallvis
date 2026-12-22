@@ -10,9 +10,8 @@ provides an approximate route for larger inputs.
 
 ## Install
 
-The package lives in the `smallvis` subdirectory of the repository.
-Install it and its dependencies, including the GitHub plotting package
-[vizier](https://github.com/jlmelville/vizier), with:
+The package lives in the `smallvis` subdirectory of the repository. To
+install it with its required dependencies, run
 
 ``` r
 
@@ -89,7 +88,7 @@ c(iterations = fit$iter, final_cost = sum(fit$costs))
 ```
 
     ##   iterations   final_cost 
-    ## 1000.0000000    0.1231242
+    ## 1000.0000000    0.1231295
 
 The final cost is evaluated at the returned coordinates after removing
 exaggeration. Values in the history were recorded during optimization
@@ -100,9 +99,13 @@ can be expensive to calculate or retain.
 
 ## Plot during optimization
 
-The default `epoch_callback = TRUE` uses `vizier` to plot progress. You
-can also supply your own callback. This example colors points by species
-and puts the iteration number in the title:
+With `epoch_callback = TRUE`, progress plots use
+[vizier](https://github.com/jlmelville/vizier) if installed and base R
+graphics otherwise. To add `vizier`, run
+`pak::pak("jlmelville/vizier")`.
+
+You can also supply your own callback. This example colors points by
+species and puts the iteration number in the title.
 
 ``` r
 

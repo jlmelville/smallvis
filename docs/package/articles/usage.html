@@ -73,8 +73,7 @@ approximate route for larger inputs.</p>
 <h2 id="install">Install<a class="anchor" aria-label="anchor" href="#install"></a>
 </h2>
 <p>The package lives in the <code>smallvis</code> subdirectory of the
-repository. Install it and its dependencies, including the GitHub
-plotting package <a href="https://github.com/jlmelville/vizier" class="external-link">vizier</a>, with:</p>
+repository. To install it with its required dependencies, run</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pak"</span><span class="op">)</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"jlmelville/smallvis/smallvis"</span><span class="op">)</span></span></code></pre></div>
@@ -135,7 +134,7 @@ coordinates in <code>Y</code>, final objective contributions in
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>iterations <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">iter</span>, final_cost <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">costs</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##   iterations   final_cost </span></span>
-<span><span class="co">## 1000.0000000    0.1231242</span></span></code></pre>
+<span><span class="co">## 1000.0000000    0.1231295</span></span></code></pre>
 <p>The final cost is evaluated at the returned coordinates after
 removing exaggeration. Values in the history were recorded during
 optimization and can include exaggeration. The <a href="../reference/smallvis.html#value">function reference</a> describes
@@ -145,10 +144,11 @@ expensive to calculate or retain.</p>
 <div class="section level2">
 <h2 id="plot-during-optimization">Plot during optimization<a class="anchor" aria-label="anchor" href="#plot-during-optimization"></a>
 </h2>
-<p>The default <code>epoch_callback = TRUE</code> uses
-<code>vizier</code> to plot progress. You can also supply your own
-callback. This example colors points by species and puts the iteration
-number in the title:</p>
+<p>With <code>epoch_callback = TRUE</code>, progress plots use <a href="https://github.com/jlmelville/vizier" class="external-link">vizier</a> if installed and
+base R graphics otherwise. To add <code>vizier</code>, run
+<code>pak::pak("jlmelville/vizier")</code>.</p>
+<p>You can also supply your own callback. This example colors points by
+species and puts the iteration number in the title.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">iris_plot</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">Y</span>, <span class="va">iter</span>, <span class="va">cost</span> <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">Y</span>, col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="va">iris</span><span class="op">$</span><span class="va">Species</span><span class="op">)</span>, main <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"Iteration"</span>, <span class="va">iter</span><span class="op">)</span><span class="op">)</span></span>

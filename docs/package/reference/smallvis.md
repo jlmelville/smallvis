@@ -163,7 +163,7 @@ smallvis(
 
   Function to call after each epoch. See the "Visualization callback"
   section. By default the current set of coordinates will be plotted.
-  Set to`FALSE` or `NULL` to turn this off.
+  Set to `FALSE` or `NULL` to turn this off.
 
 - epoch:
 
@@ -616,8 +616,11 @@ circumstances. `Y_init= "spca"` is a good default place to start.
 
 ## Visualization callback
 
-During the optimization, the vizier package
-(<https://www.github.com/jlmelville/vizier>) is used for visualization.
+With `epoch_callback = TRUE`, smallvis plots the coordinates using
+vizier if installed and base R graphics otherwise. The plotter is chosen
+once per call, including across repeats or perplexity steps. For vizier
+plots, run `pak::pak("jlmelville/vizier")`.
+
 A custom `epoch_callback` takes one to five arguments. It receives, in
 order, the coordinates `Y`, iteration number, cost, method object and
 optimizer. Only the first argument is required. A trailing `...` counts
@@ -812,8 +815,7 @@ plot(embedding, col = as.integer(iris$Species), pch = 19)
 if (FALSE) { # \dontrun{
 
 # tsne is the default. verbose = TRUE logs progress to console
-# Also automatically uses github vizier package for plotting coordinates
-# during optimization
+# Plots progress with vizier if installed, or with base R graphics.
 tsne_iris <- smallvis(iris, perplexity = 50, verbose = TRUE)
 
 # Can use a custom epoch_callback for visualization
