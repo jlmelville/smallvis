@@ -191,15 +191,7 @@ cauchy_tsne_cost <- function(
   }
   nn <- match.arg(nn, c("approximate", "exact"))
   check_count(n_threads, "n_threads", 0L)
-  if (
-    !is.numeric(eps) ||
-      is.complex(eps) ||
-      length(eps) != 1L ||
-      !is.finite(eps) ||
-      eps < 0
-  ) {
-    stop(label, " t-SNE requires finite nonnegative eps")
-  }
+  check_epsilon(eps, paste(label, "t-SNE"))
   cost <- sparse_tsne_cost(
     perplexity,
     inp_kernel,

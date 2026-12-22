@@ -14,6 +14,19 @@ check_count <- function(value, name, minimum) {
   }
 }
 
+check_epsilon <- function(value, method, positive = FALSE, name = "eps") {
+  if (
+    !is.numeric(value) ||
+      length(value) != 1L ||
+      !is.finite(value) ||
+      value < 0 ||
+      (positive && value == 0)
+  ) {
+    domain <- if (positive) "positive" else "nonnegative"
+    stop(method, " requires a finite ", domain, " ", name, call. = FALSE)
+  }
+}
+
 # Create matrix of squared Euclidean distances
 # For low dimension, X %*% t(X) seems to a bit faster than tcrossprod(X)
 # Small -ve distances are possible

@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* Built-in methods warn once if their constructor ignores an explicit
+  `inp_kernel`, `nn` or `theta`. The warning covers all repeats or perplexity
+  steps in a call.
+
 * Fits reject non-finite inputs and report numerical failures before passing
   invalid coordinates to callbacks or comparing repeated fits.
 

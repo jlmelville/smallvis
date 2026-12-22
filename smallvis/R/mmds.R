@@ -131,9 +131,7 @@ smmds <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
 }
 
 sammon <- function(eps = .Machine$double.eps, use_cpp = FALSE, n_threads = 1) {
-  if (!is.numeric(eps) || length(eps) != 1L || !is.finite(eps) || eps < 0) {
-    stop("Sammon mapping requires finite nonnegative eps", call. = FALSE)
-  }
+  check_epsilon(eps, "Sammon mapping")
   lreplace(
     mmds(
       eps = eps,

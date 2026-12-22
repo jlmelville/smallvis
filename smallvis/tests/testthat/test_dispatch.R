@@ -43,6 +43,77 @@ test_that("string and list methods share controls and list options take preceden
   )
 })
 
+test_that("only explicit unused controls warn, once per public call", {
+  for (fit in list(smallvis, smallvis_rep, smallvis_perpstep)) {
+    run <- function(...) {
+      args <- list(
+        X = iris10,
+        method = "trsrsne",
+        perplexity = 2,
+        max_iter = 4,
+        opt = list("adam", eta = 0.01),
+        epoch_callback = FALSE,
+        verbose = FALSE,
+        ...
+      )
+      if (identical(fit, smallvis_rep)) {
+        args$nrep <- 2
+      }
+      if (identical(fit, smallvis_perpstep)) {
+        args$step_iter <- 2
+      }
+      do.call(fit, args)
+    }
+    expect_no_warning(run())
+    expect_no_warning(run(theta = NULL, nn = NULL, inp_kernel = NULL))
+    expect_no_warning(expect_warning(
+      run(inp_kernel = "knn", nn = "exact", theta = 0.5),
+      "trsrsne.*inp_kernel.*nn.*theta"
+    ))
+  }
+})
+
+test_that("coincident outputs use the public epsilon unless overridden", {
+  run <- function(method, Y = matrix(0, 10, 2), ...) {
+    sum(
+      smallvis(
+        iris10,
+        method = method,
+        perplexity = 3,
+        Y_init = Y,
+        max_iter = 0,
+        ret_extra = TRUE,
+        epoch_callback = FALSE,
+        verbose = FALSE,
+        ...
+      )$costs
+    )
+  }
+  for (backend in c("exact", "bh", "fft", "mutual")) {
+    method <- list("umap", repulsion = backend)
+    if (backend != "exact") {
+      method$nn <- "exact"
+    }
+    default <- run(method)
+    expect_true(is.finite(default))
+    expect_equal(default, run(method, eps = .Machine$double.eps))
+    changed <- run(method, eps = 1e-5)
+    expect_lt(changed, default)
+    method$eps <- 1e-5
+    expect_equal(run(method, eps = 1e-3), changed)
+  }
+  expect_error(run(list("umap", repulsion = "fft"), eps = 0), "positive eps")
+  expect_error(
+    run(list("largevis", repulsion = "bh", gr_eps = -1)),
+    "nonnegative gr_eps"
+  )
+  expect_true(is.finite(run(
+    list("largevis", repulsion = "bh", nn = "exact", gr_eps = 0),
+    Y = iris10_Y,
+    eps = 0
+  )))
+})
+
 test_that("thread counts are checked after method overrides and before native use", {
   run <- function(method, n_threads) {
     smallvis(
@@ -128,7 +199,7 @@ test_that("both method forms select sparse Barnes-Hut and accept dense Gaussian 
       scale = FALSE,
       perplexity = 4,
       Y_init = Y,
-      theta = 0,
+      theta = if (bh) 0,
       max_iter = 0,
       ret_extra = "P",
       epoch_callback = FALSE,

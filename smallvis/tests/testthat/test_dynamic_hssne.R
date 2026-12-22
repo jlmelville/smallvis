@@ -92,7 +92,7 @@ test_that("exact Barnes-Hut DHSSNE makes the same alpha updates as dense", {
       X,
       method = list("dhssne", alpha = 0.5),
       bh = bh,
-      theta = 0,
+      theta = if (bh) 0,
       inp_kernel = kernel,
       perplexity = 4,
       neighbors = graph,

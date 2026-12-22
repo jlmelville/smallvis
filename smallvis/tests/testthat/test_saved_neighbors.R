@@ -44,7 +44,7 @@ test_that("dense and Barnes-Hut methods can use the supplied graph without searc
       inp_kernel = kernel,
       perplexity = 3,
       Y_init = Y,
-      theta = 0,
+      theta = if (bh) 0,
       max_iter = 1,
       ret_extra = c("P", "beta"),
       epoch_callback = FALSE,
@@ -78,7 +78,13 @@ test_that("dense and Barnes-Hut methods can use the supplied graph without searc
     )
   )
   expected <- lapply(seq_len(nrow(cases)), function(i) {
-    run(cases$method[i], cases$kernel[i], cases$bh[i], fixture$D, nn = "exact")
+    run(
+      cases$method[i],
+      cases$kernel[i],
+      cases$bh[i],
+      fixture$D,
+      nn = if (cases$bh[i]) "exact"
+    )
   })
   local_mocked_bindings(get_nn = function(...) stop("neighbor search ran"))
   for (i in seq_len(nrow(cases))) {
@@ -130,7 +136,7 @@ test_that("exact Barnes-Hut LargeVis matches dense forces on the saved graph", {
           bh = bh,
           inp_kernel = if (gr_eps == 0) "knn" else "nngaussian",
           perplexity = 3,
-          theta = 0,
+          theta = if (bh) 0,
           eps = if (gr_eps == 0) 0 else 1e-5,
           n_threads = 2,
           prepare_only = TRUE,
@@ -185,7 +191,7 @@ test_that("exact Barnes-Hut t-UMAP matches the dense objective on the saved grap
           bh = bh,
           inp_kernel = kernel,
           perplexity = if (kernel == "skd") 4.5 else 3,
-          theta = 0,
+          theta = if (bh) 0,
           eps = 1e-5,
           n_threads = 2,
           prepare_only = TRUE,
@@ -226,7 +232,7 @@ test_that("exact Barnes-Hut UMAP matches dense cost and gradient on a saved grap
           method = method,
           bh = bh,
           perplexity = 4.5,
-          theta = 0,
+          theta = if (bh) 0,
           eps = 1e-5,
           prepare_only = TRUE,
           epoch_callback = FALSE,
@@ -272,7 +278,7 @@ test_that("exact Barnes-Hut divergence methods match dense on the saved graph", 
           bh = bh,
           inp_kernel = cases$kernel[i],
           perplexity = 3,
-          theta = 0,
+          theta = if (bh) 0,
           eps = 1e-5,
           n_threads = 2,
           prepare_only = TRUE,

@@ -177,16 +177,9 @@ sparse_divergence_cost <- function(
   eps = .Machine$double.eps,
   engine = NULL
 ) {
-  if (
-    method == "jssne" &&
-      (!is.numeric(eps) ||
-        is.complex(eps) ||
-        length(eps) != 1L ||
-        !is.finite(eps) ||
-        eps <= 0)
-  ) {
+  if (method == "jssne") {
     label <- if (is.null(engine)) "Barnes-Hut" else engine$label
-    stop(label, " Jensen-Shannon SNE requires a finite positive eps")
+    check_epsilon(eps, paste(label, "Jensen-Shannon SNE"), positive = TRUE)
   }
   bh_score <- switch(
     method,
@@ -267,7 +260,7 @@ bhlargevis <- function(
   gamma = 1,
   gr_eps = 0.1,
   normalize = TRUE,
-  eps = 1e-9,
+  eps = .Machine$double.eps,
   row_weight = NULL,
   n_threads = 0,
   theta = 0.5,
@@ -276,17 +269,8 @@ bhlargevis <- function(
   if (!is.numeric(gamma) || length(gamma) != 1L || !is.finite(gamma)) {
     stop("Barnes-Hut LargeVis requires a finite scalar gamma")
   }
-  if (
-    !is.numeric(gr_eps) ||
-      length(gr_eps) != 1L ||
-      !is.finite(gr_eps) ||
-      gr_eps < 0
-  ) {
-    stop("Barnes-Hut LargeVis requires a finite nonnegative gr_eps")
-  }
-  if (!is.numeric(eps) || length(eps) != 1L || !is.finite(eps) || eps < 0) {
-    stop("Barnes-Hut LargeVis requires a finite nonnegative eps")
-  }
+  check_epsilon(gr_eps, "Barnes-Hut LargeVis", name = "gr_eps")
+  check_epsilon(eps, "Barnes-Hut LargeVis")
   bh_cost(
     gradient_only = gr_eps != 0,
     init = bh_sparse_init(
@@ -337,7 +321,7 @@ bhumap <- function(
   spread = 1,
   min_dist = 0.001,
   gr_eps = 0.1,
-  eps = 1e-9,
+  eps = .Machine$double.eps,
   row_weight = NULL,
   n_threads = 0,
   theta = 0.5,
@@ -366,7 +350,7 @@ bhtumap <- function(
   inp_kernel = "nngaussian",
   symmetrize = "umap",
   gr_eps = 0.1,
-  eps = 1e-9,
+  eps = .Machine$double.eps,
   row_weight = NULL,
   n_threads = 0,
   theta = 0.5,
@@ -402,17 +386,8 @@ bh_bernoulli <- function(
   negative_sample_rate = NULL
 ) {
   label <- if (student) "t-UMAP" else "UMAP"
-  if (
-    !is.numeric(gr_eps) ||
-      length(gr_eps) != 1L ||
-      !is.finite(gr_eps) ||
-      gr_eps < 0
-  ) {
-    stop("Barnes-Hut ", label, " requires a finite nonnegative gr_eps")
-  }
-  if (!is.numeric(eps) || length(eps) != 1L || !is.finite(eps) || eps <= 0) {
-    stop("Barnes-Hut ", label, " requires a finite positive eps")
-  }
+  check_epsilon(gr_eps, paste("Barnes-Hut", label), name = "gr_eps")
+  check_epsilon(eps, paste("Barnes-Hut", label), positive = TRUE)
   init <- bh_sparse_init(
     perplexity,
     inp_kernel,
@@ -749,15 +724,7 @@ sparse_mixed_kl_cost <- function(
   evaluate,
   label
 ) {
-  if (
-    !is.numeric(eps) ||
-      is.complex(eps) ||
-      length(eps) != 1L ||
-      !is.finite(eps) ||
-      eps <= 0
-  ) {
-    stop(label, " KL requires a finite positive eps")
-  }
+  check_epsilon(eps, paste(label, "KL"), positive = TRUE)
   if (
     !is.numeric(lambda) ||
       is.complex(lambda) ||

@@ -165,7 +165,7 @@ mutual_umap <- function(
   spread = 1,
   min_dist = 0.001,
   gr_eps = 0.1,
-  eps = 1e-9,
+  eps = .Machine$double.eps,
   row_weight = NULL,
   n_threads = 0,
   theta = 0.5,

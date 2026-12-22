@@ -702,6 +702,9 @@
 #'   "Method-specific options" for greater control. A string or a list starting
 #'   with that string uses the same constructor and shared controls. Named
 #'   options in the list override the corresponding top-level values.
+#'   Built-in methods warn once per call if the selected constructor does
+#'   not accept an explicitly supplied, non-\code{NULL} \code{inp_kernel},
+#'   \code{nn} or \code{theta}. Invalid combinations can still be errors.
 #'   Constructor-specific defaults apply to other method options. A custom
 #'   constructor function receives perplexity and any explicitly supplied
 #'   shared controls present in its formals.
@@ -1336,7 +1339,8 @@ smallvis_run <- function(
   calibration = c("bisection", "newton"),
   prepared = NULL,
   prepare_only = FALSE,
-  neighbor_perplexities = numeric()
+  neighbor_perplexities = numeric(),
+  warn_unused = TRUE
 ) {
   is_ibumap <- is_ibumap_method(method)
   if (is_ibumap) {
@@ -1427,6 +1431,7 @@ smallvis_run <- function(
       nn,
       bh,
       supplied = names(match.call()),
+      warn_unused = warn_unused,
       verbose = verbose,
       neighbors = neighbors,
       neighbor_perplexities = neighbor_perplexities
@@ -2056,7 +2061,8 @@ prepare_smallvis_input <- function(
   supplied,
   verbose,
   neighbors = NULL,
-  neighbor_perplexities = numeric()
+  neighbor_perplexities = numeric(),
+  warn_unused = TRUE
 ) {
   if (
     !is.null(neighbors) &&
@@ -2075,7 +2081,8 @@ prepare_smallvis_input <- function(
     inp_kernel = inp_kernel,
     nn = nn,
     bh = bh,
-    supplied = supplied
+    supplied = supplied,
+    warn_unused = warn_unused
   )
 
   controls <- lmerge(
@@ -2188,7 +2195,8 @@ create_cost <- function(
   inp_kernel,
   nn,
   bh,
-  supplied = character()
+  supplied = character(),
+  warn_unused = TRUE
 ) {
   method_names <- c(
     "tsne",
@@ -2361,6 +2369,11 @@ create_cost <- function(
   if (custom) {
     shared <- shared[intersect(names(shared), c("perplexity", "k", supplied))]
   }
+  unused <- character()
+  if (!custom && warn_unused) {
+    explicit <- intersect(c("inp_kernel", "nn", "theta"), supplied)
+    unused <- setdiff(names(remove_nulls(shared[explicit])), param_names)
+  }
   # NULL input controls leave the constructor's own kernel and NN defaults.
   shared <- remove_nulls(shared[intersect(names(shared), param_names)])
   methodlist <- lmerge(methodlist, shared)
@@ -2371,6 +2384,15 @@ create_cost <- function(
     methodlist$inp_kernel <- "skd"
   }
   cost <- do.call(fn, methodlist)
+  if (length(unused)) {
+    warning(
+      "Method '",
+      method,
+      "' ignores ",
+      paste(unused, collapse = ", "),
+      call. = FALSE
+    )
+  }
   if (precomputed) {
     cost$precomputed_graph <- TRUE
   }

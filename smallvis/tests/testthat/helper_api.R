@@ -5,8 +5,8 @@ expect_api <- function(
   X = iris10,
   use_cpp = FALSE,
   perplexity = 5,
-  theta = 0.0,
-  nn = "exact",
+  theta = NULL,
+  nn = NULL,
   bh = FALSE,
   inp_kernel = NULL
 ) {

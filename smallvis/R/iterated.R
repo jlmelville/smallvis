@@ -319,11 +319,14 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
       preliminary$perplexity <- perp
       preliminary$max_iter <- max_iter_step
       preliminary$epoch <- max_iter_step
+      # The constructor is the same for every perplexity in this call.
+      preliminary$warn_unused <- i == 1L
       Y <- do.call(smallvis_run, preliminary)
       preliminary$neighbor_perplexities <- NULL
       preliminary$Y_init <- Y
       preliminary$Y_init_sdev <- NULL
     }
+    final_args$warn_unused <- FALSE
     final_args$Y_init <- Y
     final_args$Y_init_sdev <- NULL
     final_args$max_iter <- max_iter - step_iter
@@ -339,7 +342,7 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
       " iterations"
     )
   }
-  do.call(smallvis, final_args)
+  do.call(smallvis_run, final_args)
 }
 
 # Match positional and named arguments against the public API before adding

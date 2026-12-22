@@ -7,7 +7,7 @@ largevis <- function(
   gamma = 1,
   gr_eps = 0.1,
   normalize = TRUE,
-  eps = 1e-9,
+  eps = .Machine$double.eps,
   row_weight = NULL,
   use_cpp = FALSE,
   n_threads = 0

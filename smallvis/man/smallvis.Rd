@@ -103,6 +103,9 @@ Otherwise input preprocessing is skipped.}
 "Method-specific options" for greater control. A string or a list starting
 with that string uses the same constructor and shared controls. Named
 options in the list override the corresponding top-level values.
+Built-in methods warn once per call if the selected constructor does
+not accept an explicitly supplied, non-\code{NULL} \code{inp_kernel},
+\code{nn} or \code{theta}. Invalid combinations can still be errors.
 Constructor-specific defaults apply to other method options. A custom
 constructor function receives perplexity and any explicitly supplied
 shared controls present in its formals.}
