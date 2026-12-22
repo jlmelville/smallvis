@@ -652,7 +652,7 @@
 #' results, you may also consider using the \code{\link{smallvis_perpstep}}
 #' function with these optimizers.
 #'
-#' @param X Input coordinates or distance matrix.
+#' @param X Input coordinates or distances. Numeric values must be finite.
 #' @param k Number of output dimensions for the embedding. Barnes-Hut and
 #'   FFT repulsion require \code{k = 2}.
 #' @param scale If \code{TRUE}, scale each column to zero mean and unit
@@ -667,7 +667,8 @@
 #'  the 'Output initialization' section.
 #' @param Y_init_sdev If non-\code{NULL}, scales each dimension of the
 #'   initialized coordinates (including any user-supplied matrix) to this
-#'   standard deviation. See 'Output initialization' section.
+#'   standard deviation. Each dimension must have nonzero variance before
+#'   rescaling. See 'Output initialization' section.
 #' @param perplexity The target perplexity for parameterizing the input
 #'   probabilities. For method \code{"umap"}, controls the neighborhood size
 #'   for parameterizing the smoothed k-nearest neighbor distances. With this
@@ -753,8 +754,9 @@
 #'   Omitted list entries use that optimizer's defaults. See "Alternative
 #'   optimizers".
 #' @param exaggeration_factor Numerical value to multiply input probabilities
-#'   by, during the early exaggeration phase. A value between
-#'   4-12 is normal. Usually un-necessary if not using \code{Y_init = "rand"}.
+#'   by during early exaggeration. Values from 4 to 12 are common for random
+#'   starts. Methods without an exaggeration function, including metric MDS
+#'   and Elastic Embedding, require both exaggeration factors to be 1.
 #' @param stop_lying_iter Iteration at which early exaggeration is turned
 #'   off.
 #' @param late_exaggeration_factor Numerical value to multiply input
@@ -912,8 +914,8 @@
 #'   stopped, as specified by the \code{stop_lying_iter} parameter.
 #' \item{\code{late_exaggeration_factor}} Multiplier of the input probabilities
 #'   during the late exaggeration phase.
-#' \item{\code{stop_late_lying_iter}} Iteration at which late exaggeration is
-#'   stopped, as specified by the \code{stop_late_lying_iter} parameter.
+#' \item{\code{start_late_lying_iter}} Iteration at which late exaggeration is
+#'   applied, if the optimization reached that stage.
 #' \item{\code{pca_dims}} If PCA was carried out to reduce the initial
 #'   dimensionality of the input, the number of components retained, as
 #'   specified by the \code{initial_dims} parameter.
@@ -1482,11 +1484,16 @@ smallvis_run <- function(
   }
   opt <- opt_create(opt_list, verbose = verbose)
   has_objective <- !is.null(cost_fn$pfn)
-  if (
-    !has_objective &&
-      (exaggeration_factor != 1 || late_exaggeration_factor != 1)
-  ) {
-    stop("Exaggeration is unavailable for this UMAP update")
+  exaggerating <- exaggeration_factor != 1 || late_exaggeration_factor != 1
+  if (exaggerating && !has_objective) {
+    stop("Exaggeration is unavailable for this UMAP update", call. = FALSE)
+  }
+  if (exaggerating && !is.function(cost_fn$exaggerate)) {
+    stop(
+      "This method does not support exaggeration. ",
+      "Set exaggeration_factor and late_exaggeration_factor to 1.",
+      call. = FALSE
+    )
   }
   phase_rate <- identical(opt$eta, "openTSNE")
   if (phase_rate) {
@@ -1497,11 +1504,7 @@ smallvis_run <- function(
     opt$eta <- n / 4
   }
 
-  if (
-    nnat(opt$smallvis_uses_function) &&
-      !is.null(cost_fn$exaggerate) &&
-      (exaggeration_factor != 1 || late_exaggeration_factor != 1)
-  ) {
+  if (nnat(opt$smallvis_uses_function) && exaggerating) {
     stop(
       "Optimizer '",
       opt$name,
@@ -1702,9 +1705,8 @@ smallvis_run <- function(
   opt_epoch <- epoch
   opt_tol <- tol
   old_cdiffrc <- NULL
-  phase_rate <- phase_rate && !is.null(cost_fn$exaggerate)
   # Start exaggerating
-  if (!is.null(cost_fn$P) && exaggeration_factor != 1) {
+  if (exaggeration_factor != 1) {
     cost_fn <- start_exaggerating(cost_fn, exaggeration_factor)
     if (phase_rate) {
       opt$eta <- opt$eta / exaggeration_factor
@@ -1741,9 +1743,7 @@ smallvis_run <- function(
     cost_fn <- opt_res$cost_fn
     Y <- opt_res$Y
 
-    if (
-      !is.null(cost_fn$P) && iter == stop_lying_iter && exaggeration_factor != 1
-    ) {
+    if (iter == stop_lying_iter && exaggeration_factor != 1) {
       tsmessage("Switching off exaggeration at iter ", iter)
       cost_fn <- stop_exaggerating(cost_fn, exaggeration_factor)
       if (phase_rate) {
@@ -1754,11 +1754,7 @@ smallvis_run <- function(
       tol <- opt_tol
     }
 
-    if (
-      !is.null(cost_fn$P) &&
-        iter == start_late_lying_iter &&
-        late_exaggeration_factor != 1
-    ) {
+    if (iter == start_late_lying_iter && late_exaggeration_factor != 1) {
       tsmessage(
         "Starting late exaggeration = ",
         formatC(late_exaggeration_factor),
@@ -2482,22 +2478,13 @@ ret_value <- function(
     }
 
     # Don't report exaggeration settings if they didn't do anything
-    if (exaggeration_factor == 1 || late_exaggeration_factor == 1) {
-      if (exaggeration_factor == 1) {
-        exaggeration_factor <- NULL
-        stop_lying_iter <- NULL
-      }
-
-      if (late_exaggeration_factor == 1) {
-        late_exaggeration_factor <- NULL
-        start_late_lying_iter <- NULL
-      }
-    } else {
-      # Don't report start_late_lying_iter if we never got there
-      if (start_late_lying_iter > iter) {
-        start_late_lying_iter <- NULL
-        late_exaggeration_factor <- NULL
-      }
+    if (exaggeration_factor == 1) {
+      exaggeration_factor <- NULL
+      stop_lying_iter <- NULL
+    }
+    if (late_exaggeration_factor == 1 || start_late_lying_iter > iter) {
+      late_exaggeration_factor <- NULL
+      start_late_lying_iter <- NULL
     }
 
     res <- c(

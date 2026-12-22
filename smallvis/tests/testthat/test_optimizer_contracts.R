@@ -79,6 +79,85 @@ test_that("gradient RMS is set before optimizer updates and diagnostics stay raw
   expect_error(opt_create(list("adadelta", eta = "openTSNE")), "no eta")
 })
 
+test_that("unsupported exaggeration cannot change stopping or reported stages", {
+  run <- function(method, ...) {
+    smallvis(
+      iris10,
+      method = method,
+      perplexity = 4,
+      Y_init = iris10_Y,
+      eta = 1e-4,
+      epoch = 1,
+      min_cost = Inf,
+      max_iter = 10,
+      stop_lying_iter = 4,
+      ret_extra = "termination_reason",
+      # A missing late-stage transition used to extend the budget forever.
+      epoch_callback = function(Y, iter) {
+        if (iter > 1) stop("Unexpected second update")
+      },
+      verbose = FALSE,
+      ...
+    )
+  }
+  for (method in c("mmds", "ee")) {
+    plain <- run(method, exaggeration_factor = 1, late_exaggeration_factor = 1)
+    expect_equal(plain$iter, 1)
+    expect_identical(plain$termination_reason, "min_cost")
+    expect_null(plain$exaggeration_factor)
+    expect_null(plain$late_exaggeration_factor)
+    expect_error(
+      run(method, exaggeration_factor = 12),
+      "does not support exaggeration"
+    )
+    expect_error(
+      run(method, late_exaggeration_factor = 2),
+      "does not support exaggeration"
+    )
+  }
+  expect_error(
+    run(list("umap", negative_sample_rate = 5), exaggeration_factor = 2),
+    "Exaggeration is unavailable for this UMAP update"
+  )
+})
+
+test_that("late exaggeration follows the method hook and reports only reached stages", {
+  # Custom methods can exaggerate other quantities than a matrix named P.
+  method <- function() {
+    cost <- mmds()
+    cost$exaggerate <- function(cost, factor) {
+      cost$R <- cost$R * factor
+      cost
+    }
+    cost
+  }
+  fit <- function(start, factor) {
+    smallvis(
+      iris10,
+      method = method,
+      scale = FALSE,
+      Y_init = iris10_Y,
+      eta = 1e-4,
+      max_iter = 3,
+      late_exaggeration_factor = factor,
+      start_late_lying_iter = start,
+      ret_extra = "DX",
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  plain <- fit(1, 1)
+  late <- fit(1, 2)
+  expect_equal(late$late_exaggeration_factor, 2)
+  expect_equal(late$start_late_lying_iter, 1)
+  expect_false(isTRUE(all.equal(late$Y, plain$Y)))
+  expect_equal(late$DX, plain$DX)
+  missed <- fit(4, 2)
+  expect_null(missed$late_exaggeration_factor)
+  expect_null(missed$start_late_lying_iter)
+  expect_equal(missed$Y, plain$Y)
+})
+
 test_that("openTSNE follows the active exaggeration while preserving momentum", {
   X <- cbind(sin(1:8), cos(1:8))
   Y <- matrix(sin(1:16), 8)

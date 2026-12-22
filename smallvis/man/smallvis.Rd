@@ -49,7 +49,7 @@ smallvis(
 )
 }
 \arguments{
-\item{X}{Input coordinates or distance matrix.}
+\item{X}{Input coordinates or distances. Numeric values must be finite.}
 
 \item{k}{Number of output dimensions for the embedding. Barnes-Hut and
 FFT repulsion require \code{k = 2}.}
@@ -68,7 +68,8 @@ the 'Output initialization' section.}
 
 \item{Y_init_sdev}{If non-\code{NULL}, scales each dimension of the
 initialized coordinates (including any user-supplied matrix) to this
-standard deviation. See 'Output initialization' section.}
+standard deviation. Each dimension must have nonzero variance before
+rescaling. See 'Output initialization' section.}
 
 \item{perplexity}{The target perplexity for parameterizing the input
 probabilities. For method \code{"umap"}, controls the neighborhood size
@@ -166,8 +167,9 @@ Omitted list entries use that optimizer's defaults. See "Alternative
 optimizers".}
 
 \item{exaggeration_factor}{Numerical value to multiply input probabilities
-by, during the early exaggeration phase. A value between
-4-12 is normal. Usually un-necessary if not using \code{Y_init = "rand"}.}
+by during early exaggeration. Values from 4 to 12 are common for random
+starts. Methods without an exaggeration function, including metric MDS
+and Elastic Embedding, require both exaggeration factors to be 1.}
 
 \item{stop_lying_iter}{Iteration at which early exaggeration is turned
 off.}
@@ -351,8 +353,8 @@ If \code{ret_extra} is \code{FALSE}, the embedded output coordinates
   stopped, as specified by the \code{stop_lying_iter} parameter.
 \item{\code{late_exaggeration_factor}} Multiplier of the input probabilities
   during the late exaggeration phase.
-\item{\code{stop_late_lying_iter}} Iteration at which late exaggeration is
-  stopped, as specified by the \code{stop_late_lying_iter} parameter.
+\item{\code{start_late_lying_iter}} Iteration at which late exaggeration is
+  applied, if the optimization reached that stage.
 \item{\code{pca_dims}} If PCA was carried out to reduce the initial
   dimensionality of the input, the number of components retained, as
   specified by the \code{initial_dims} parameter.
