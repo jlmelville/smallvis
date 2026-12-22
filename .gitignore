@@ -10,6 +10,7 @@ Rplots.pdf
 /*.tar.gz
 /smallvis/check/
 /smallvis/docs/
+/docs/package/
 
 # Local plans, experiments, and benchmarks
 /plans/
