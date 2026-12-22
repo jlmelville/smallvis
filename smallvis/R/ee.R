@@ -5,8 +5,7 @@
 # In \emph{Proceedings of the 27th International Conference on Machine Learning (ICML-10)} (pp. 167-174).
 # http://faculty.ucmerced.edu/mcarreira-perpinan/papers/icml10.pdf (PDF)
 # lambda control the strength of repulsive vs attractive forces
-# if neg_weights is true, the repulsive contribution is weighted based on the
-# squared input distances. Otherwise, no weighting is applied.
+# With neg_weights, weight repulsion by input distances divided by their sum.
 ee <- function(
   perplexity,
   lambda = 100,
@@ -51,7 +50,8 @@ ee <- function(
       Vp <- cost$P
       Vn <- cost$Vn
       W <- cost$W
-      cost$pcost <- colSums(-Vp * logm(W, cost$eps) + lambda * (Vn * W))
+      # -log(exp(-D2)) loses the attractive loss when the exponential underflows.
+      cost$pcost <- colSums(Vp * cost$D2 + lambda * (Vn * W))
       cost
     },
     gr = function(cost, Y) {
@@ -72,8 +72,8 @@ ee <- function(
       res
     },
     update = function(cost, Y) {
-      W <- calc_d2(Y, use_cpp = use_cpp, n_threads = n_threads)
-      W <- exp(-W)
+      cost$D2 <- calc_d2(Y, use_cpp = use_cpp, n_threads = n_threads)
+      W <- exp(-cost$D2)
       diag(W) <- 0
       cost$W <- W
       cost

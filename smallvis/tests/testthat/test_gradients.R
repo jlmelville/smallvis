@@ -92,6 +92,34 @@ test_that("MDS", {
   test_grad("knnmmds", k = perp)
 })
 
+test_that("EE attraction stays finite when Gaussian weights underflow", {
+  v <- c(0, 1, 2, 4, 7)
+  X <- unname(cbind(v, v))
+  Y <- 10 * X
+  R <- as.matrix(stats::dist(X))
+  D2 <- as.matrix(stats::dist(Y))^2
+  W <- exp(-D2)
+  diag(W) <- 0
+  for (use_cpp in c(FALSE, TRUE)) {
+    fit <- smallvis(
+      X,
+      method = "ee",
+      scale = FALSE,
+      perplexity = 2,
+      Y_init = Y,
+      use_cpp = use_cpp,
+      max_iter = 0,
+      ret_extra = c("P", "W"),
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+    expect_equal(fit$W, W, ignore_attr = TRUE)
+    expected <- colSums(fit$P * D2 + 100 * R / sum(R) * W)
+    expect_equal(fit$costs, unname(expected), tolerance = 1e-12)
+    test_grad("ee", X = X, Y = Y, perplexity = 2, use_cpp = use_cpp)
+  }
+})
+
 test_that("EE", {
   test_grad("ee", lambda = 1, perplexity = perp)
   test_grad("ee", lambda = 100, perplexity = perp)
