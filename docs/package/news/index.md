@@ -2,6 +2,21 @@
 
 ## smallvis 0.0.2.9001
 
+- Fits reject non-finite inputs and report numerical failures before
+  passing invalid coordinates to callbacks or comparing repeated fits.
+
+- Elastic Embedding now computes attraction from squared distances even
+  when the exponential weights underflow. Sammon gradients use the same
+  weights as the stress, which can change fits with duplicate
+  observations.
+
+- `smmds` and `gmmds` respect nondefault `eps` values. `ballmmds` uses
+  the requested distance implementation and thread count.
+
+- Methods without exaggeration support reject non-unit factors. This
+  fixes a case where requesting late exaggeration could keep extending a
+  fit.
+
 - Sparse UMAP and ibUMAP fits with supplied `neighbors` now use
   `n_threads` to speed up the default smooth k-neighbor calibration.
 

@@ -55,7 +55,7 @@ smallvis(
 
 - X:
 
-  Input coordinates or distance matrix.
+  Input coordinates or distances. Numeric values must be finite.
 
 - k:
 
@@ -80,8 +80,9 @@ smallvis(
 - Y_init_sdev:
 
   If non-`NULL`, scales each dimension of the initialized coordinates
-  (including any user-supplied matrix) to this standard deviation. See
-  'Output initialization' section.
+  (including any user-supplied matrix) to this standard deviation. Each
+  dimension must have nonzero variance before rescaling. See 'Output
+  initialization' section.
 
 - perplexity:
 
@@ -99,7 +100,8 @@ smallvis(
 
 - max_iter:
 
-  Maximum number of iterations in the optimization.
+  Maximum number of iterations, a nonnegative integer. Use zero to
+  return the initial coordinates without optimizing.
 
 - pca:
 
@@ -208,9 +210,10 @@ smallvis(
 
 - exaggeration_factor:
 
-  Numerical value to multiply input probabilities by, during the early
-  exaggeration phase. A value between 4-12 is normal. Usually
-  un-necessary if not using `Y_init = "rand"`.
+  Numerical value to multiply input probabilities by during early
+  exaggeration. Values from 4 to 12 are common for random starts.
+  Methods without an exaggeration function, including metric MDS and
+  Elastic Embedding, require both exaggeration factors to be 1.
 
 - stop_lying_iter:
 
@@ -284,7 +287,7 @@ smallvis(
 
 - n_threads:
 
-  Number of threads to use in multi-threaded code. Default is 0, which
+  Nonnegative integer number of worker threads. Default is 0, which
   means no multi-threading. Mainly affects the calculation of things
   like distance matrices and perplexity calibration if you set
   `use_cpp = TRUE`. The thread count also applies to neighbor search,
@@ -448,8 +451,8 @@ Otherwise, a list with the following items:
 - `late_exaggeration_factor` Multiplier of the input probabilities
   during the late exaggeration phase.
 
-- `stop_late_lying_iter` Iteration at which late exaggeration is
-  stopped, as specified by the `stop_late_lying_iter` parameter.
+- `start_late_lying_iter` Iteration at which late exaggeration is
+  applied, if the optimization reached that stage.
 
 - `pca_dims` If PCA was carried out to reduce the initial dimensionality
   of the input, the number of components retained, as specified by the
@@ -558,8 +561,14 @@ to the `method` parameter are:
   faster.
 
 - `"mmds"` Metric Multidimensional Scaling (Borg and Groenen, 2005),
-  which reduces the "strain", i.e. the square loss between the input and
-  output distances.
+  which minimizes stress, the sum of squared differences between input
+  and output distances.
+
+- `"sammon"` Sammon mapping weights each squared difference by
+  `1 / (d + eps)`, where `d` is the input distance. At least one input
+  distance must be positive. Duplicate points require positive `eps` and
+  receive large weights when it is small. If optimization diverges, try
+  starting duplicates together or increasing `eps`.
 
 - `"gmmds"` Replaces the input Euclidean distances in `"mmds"` with
   geodesic distances calculated using k-nearest-neighbors, in the style
