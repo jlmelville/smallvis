@@ -197,9 +197,9 @@ iteration 800, then late exaggeration will be started between iterations
 801 and 900, so that you still only get 100 iterations of late
 exaggeration, rather than 200 (which is unlikely to be what you wanted).}
 
-\item{iter0_cost}{If \code{TRUE}, calculate the cost for the initial
-configuration. This while be logged to the console if \code{verbose = TRUE}
-or returned in the \code{itercosts} vector if \code{ret_extra = TRUE}.}
+\item{iter0_cost}{If \code{TRUE} and the method has an objective, calculate
+the initial cost when logging progress (\code{verbose = TRUE}) or
+returning extra results (\code{ret_extra}).}
 
 \item{ee_mon_epoch}{If non-\code{NULL}, then this is the number of iterations
 between epochs during early exaggeration, and which overrides the value
@@ -873,16 +873,15 @@ good default place to start.
 
 During the optimization, the vizier package
 (\url{https://www.github.com/jlmelville/vizier}) is used for visualization.
-To use a custom callback, provide to the \code{epoch_callback} parameter a
-function with the following signature:
+A custom \code{epoch_callback} takes one to five arguments. It receives,
+in order, the coordinates \code{Y}, iteration number, cost, method object
+and optimizer. Only the first argument is required. A trailing \code{...}
+counts as one argument, so \code{function(Y, ...)} receives the coordinates
+and iteration number. The return value is ignored.
 
-\code{function(Y, iter, cost = NULL)}
-
-where \code{Y} is the matrix of coordinates, \code{iter} is the current
-iteration and \code{cost} is the current error value, which will be
-\code{NULL} the first time this function is called (at iteration 0).
-The function should have no return value, and presumably will call a plot
-function. See the "Examples" section for the use of a custom callback.
+At iteration zero the cost is \code{NA} unless \code{iter0_cost} is enabled
+and the initial cost is computed. Methods without an objective report
+\code{NA} throughout.
 Explicitly set \code{epoch_callback} to \code{NULL} or \code{FALSE} to turn
 this off.
 }

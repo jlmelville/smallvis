@@ -267,11 +267,17 @@ smallvis_perpstep <- function(step_iter = 250, ...) {
   }
 
   X <- final_args$X
+  if (is.null(X)) {
+    stop("Perplexity stepping requires X", call. = FALSE)
+  }
+  if (!is.numeric(target_perplexity) || length(target_perplexity) != 1L) {
+    stop(
+      "Perplexity stepping requires a scalar numeric target perplexity",
+      call. = FALSE
+    )
+  }
   n <- if (methods::is(X, "dist")) attr(X, "Size") else nrow(X)
   validate_perplexity(target_perplexity, n)
-  if (length(target_perplexity) != 1) {
-    stop("Perplexity stepping requires a scalar target perplexity")
-  }
   perps <- scale_perps(n = n, target_perp = target_perplexity)
   nsteps <- length(perps)
   if (nsteps > 0 && step_iter > 0) {

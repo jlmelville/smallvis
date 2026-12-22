@@ -1,5 +1,8 @@
 # smallvis 0.0.2.9001
 
+* Invalid epoch callbacks and missing data or unsuitable target perplexities
+  in `smallvis_perpstep()` now give specific errors.
+
 * Built-in optimizer names are case-insensitive, including the ibUMAP
   updates and the learning rate settings for delta-bar-delta.
 

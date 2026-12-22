@@ -445,16 +445,15 @@
 #'
 #' During the optimization, the vizier package
 #' (\url{https://www.github.com/jlmelville/vizier}) is used for visualization.
-#' To use a custom callback, provide to the \code{epoch_callback} parameter a
-#' function with the following signature:
+#' A custom \code{epoch_callback} takes one to five arguments. It receives,
+#' in order, the coordinates \code{Y}, iteration number, cost, method object
+#' and optimizer. Only the first argument is required. A trailing \code{...}
+#' counts as one argument, so \code{function(Y, ...)} receives the coordinates
+#' and iteration number. The return value is ignored.
 #'
-#' \code{function(Y, iter, cost = NULL)}
-#'
-#' where \code{Y} is the matrix of coordinates, \code{iter} is the current
-#' iteration and \code{cost} is the current error value, which will be
-#' \code{NULL} the first time this function is called (at iteration 0).
-#' The function should have no return value, and presumably will call a plot
-#' function. See the "Examples" section for the use of a custom callback.
+#' At iteration zero the cost is \code{NA} unless \code{iter0_cost} is enabled
+#' and the initial cost is computed. Methods without an objective report
+#' \code{NA} throughout.
 #' Explicitly set \code{epoch_callback} to \code{NULL} or \code{FALSE} to turn
 #' this off.
 #'
@@ -780,9 +779,9 @@
 #'   iteration 800, then late exaggeration will be started between iterations
 #'   801 and 900, so that you still only get 100 iterations of late
 #'   exaggeration, rather than 200 (which is unlikely to be what you wanted).
-#' @param iter0_cost If \code{TRUE}, calculate the cost for the initial
-#'   configuration. This while be logged to the console if \code{verbose = TRUE}
-#'   or returned in the \code{itercosts} vector if \code{ret_extra = TRUE}.
+#' @param iter0_cost If \code{TRUE} and the method has an objective, calculate
+#'   the initial cost when logging progress (\code{verbose = TRUE}) or
+#'   returning extra results (\code{ret_extra}).
 #' @param ee_mon_epoch If non-\code{NULL}, then this is the number of iterations
 #'   between epochs during early exaggeration, and which overrides the value
 #'   provided by \code{epoch}. In this mode, the early exaggeration monitoring
@@ -1354,7 +1353,7 @@ smallvis_run <- function(
       if (missing(Y_init_sdev)) Y_init_sdev <- 1
     }
     if (!missing(theta)) {
-      stop("ibUMAP has no tree opening threshold")
+      stop("ibUMAP has no tree opening threshold", call. = FALSE)
     }
     if (missing(max_iter)) {
       max_iter <- 200L
@@ -1379,18 +1378,26 @@ smallvis_run <- function(
         !is.finite(opt$eta) ||
         opt$eta <= 0
     ) {
-      stop("ibUMAP uses steepd or nag with a positive initial eta")
+      stop(
+        "ibUMAP uses steepd or nag with a positive initial eta",
+        call. = FALSE
+      )
     }
   }
   check_count(max_iter, "max_iter", 0L)
-  if (is.logical(epoch_callback)) {
-    if (epoch_callback) {
-      epoch_callback <- make_smallvis_cb(X)
-    } else {
-      epoch_callback <- NULL
-    }
-  } else if (is.function(epoch_callback)) {
-    force(epoch_callback)
+  if (isTRUE(epoch_callback)) {
+    epoch_callback <- make_smallvis_cb(X)
+  } else if (isFALSE(epoch_callback)) {
+    epoch_callback <- NULL
+  } else if (
+    !is.null(epoch_callback) &&
+      (!is.function(epoch_callback) ||
+        !length(formals(epoch_callback)) %in% 1:5)
+  ) {
+    stop(
+      "epoch_callback must be TRUE, FALSE, NULL or a function with one to five arguments",
+      call. = FALSE
+    )
   }
 
   if (exaggeration_factor != 1) {
@@ -1403,7 +1410,7 @@ smallvis_run <- function(
 
   if (exaggeration_factor != 1 && late_exaggeration_factor != 1) {
     if (start_late_lying_iter < stop_lying_iter) {
-      stop("start_late_lying_iter must be >= stop_lying_iter")
+      stop("start_late_lying_iter must be >= stop_lying_iter", call. = FALSE)
     }
   }
 
@@ -1455,7 +1462,10 @@ smallvis_run <- function(
   # Fail early as possible if matrix initializer is invalid
   if (methods::is(Y_init, "matrix")) {
     if (nrow(Y_init) != n || ncol(Y_init) != k) {
-      stop("Y_init matrix does not match necessary configuration for X")
+      stop(
+        "Y_init matrix does not match necessary configuration for X",
+        call. = FALSE
+      )
     }
   }
 
@@ -1495,7 +1505,10 @@ smallvis_run <- function(
   if (phase_rate) {
     factors <- c(exaggeration_factor, late_exaggeration_factor)
     if (any(!is.finite(factors) | factors <= 0)) {
-      stop("The openTSNE learning rate requires positive finite exaggeration")
+      stop(
+        "The openTSNE learning rate requires positive finite exaggeration",
+        call. = FALSE
+      )
     }
     opt$eta <- n / 4
   }
@@ -1507,7 +1520,8 @@ smallvis_run <- function(
       "' cannot be used with early or late exaggeration because smallvis ",
       "does not provide a matching cost function for exaggerated gradients. ",
       "Set exaggeration_factor and late_exaggeration_factor to 1, or use a ",
-      "gradient-only optimizer such as 'dbd' or 'adam'."
+      "gradient-only optimizer such as 'dbd' or 'adam'.",
+      call. = FALSE
     )
   }
 
@@ -1517,7 +1531,8 @@ smallvis_run <- function(
       opt$name,
       "' requires a matching objective and gradient. ",
       "Use a gradient-only optimizer such as 'dbd' or 'adam' for this ",
-      "method configuration."
+      "method configuration.",
+      call. = FALSE
     )
   }
 
@@ -1554,7 +1569,10 @@ smallvis_run <- function(
 
       if (!is_spectral_init(Y_init)) {
         if (isTRUE(cost_fn$precomputed_graph) && Y_init %in% c("pca", "spca")) {
-          stop("PCA initialization requires features or distances")
+          stop(
+            "PCA initialization requires features or distances",
+            call. = FALSE
+          )
         }
         # We now handle scaling coordinates below, so spca is treated like pca
         non_spectral_init <- Y_init
@@ -1584,7 +1602,7 @@ smallvis_run <- function(
             tsmessage("Using 1/ (1 + R) for spectral initialization")
             A <- 1 / (1 + cost_fn$R)
           } else {
-            stop("No suitable input for spectral initialization")
+            stop("No suitable input for spectral initialization", call. = FALSE)
           }
         }
 
@@ -1617,18 +1635,18 @@ smallvis_run <- function(
       stop("Initial coordinates must be finite", call. = FALSE)
     }
     if (identical(cost_fn$repulsion, "fft")) {
-      stop("FFT coordinates must be finite")
+      stop("FFT coordinates must be finite", call. = FALSE)
     }
     if (identical(cost_fn$repulsion, "hybrid")) {
-      stop("Hybrid coordinates must be finite")
+      stop("Hybrid coordinates must be finite", call. = FALSE)
     }
     if (identical(cost_fn$repulsion, "mutual")) {
-      stop("Mutual tree coordinates must be finite")
+      stop("Mutual tree coordinates must be finite", call. = FALSE)
     }
     if (is_ibumap) {
-      stop("ibUMAP coordinates must be finite")
+      stop("ibUMAP coordinates must be finite", call. = FALSE)
     }
-    stop("Barnes-Hut coordinates must be finite")
+    stop("Barnes-Hut coordinates must be finite", call. = FALSE)
   }
 
   cost <- NA

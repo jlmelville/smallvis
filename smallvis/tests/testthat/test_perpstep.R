@@ -142,3 +142,13 @@ test_that("stepping uses its exact budget and preserves coordinates at handoffs"
     )
   }
 })
+
+test_that("stepping requires data and one numeric target", {
+  expect_error(smallvis_perpstep(), "requires X")
+  for (target in list(c(2, 3), "idp", list("idp", 2:3))) {
+    expect_error(
+      smallvis_perpstep(X = iris10, perplexity = target),
+      "scalar numeric target perplexity"
+    )
+  }
+})
