@@ -2,6 +2,22 @@
 
 ## smallvis 0.0.2.9001
 
+- Progress messages for repeats, perplexity steps and spectral
+  initialization now follow the fit’s `verbose` setting even when a
+  global variable has the same name.
+
+- Invalid epoch callbacks and missing data or unsuitable target
+  perplexities in
+  [`smallvis_perpstep()`](https://jlmelville.github.io/smallvis/package/reference/smallvis_perpstep.md)
+  now give specific errors.
+
+- Built-in optimizer names are case-insensitive, including the ibUMAP
+  updates and the learning rate settings for delta-bar-delta.
+
+- Built-in methods warn once if their constructor ignores an explicit
+  `inp_kernel`, `nn` or `theta`. The warning covers all repeats or
+  perplexity steps in a call.
+
 - Fits reject non-finite inputs and report numerical failures before
   passing invalid coordinates to callbacks or comparing repeated fits.
 

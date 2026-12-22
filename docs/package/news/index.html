@@ -35,7 +35,11 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.2.9001" id="smallvis-0029001">smallvis 0.0.2.9001<a class="anchor" aria-label="anchor" href="#smallvis-0029001"></a></h2>
-<ul><li><p>Fits reject non-finite inputs and report numerical failures before passing invalid coordinates to callbacks or comparing repeated fits.</p></li>
+<ul><li><p>Progress messages for repeats, perplexity steps and spectral initialization now follow the fit’s <code>verbose</code> setting even when a global variable has the same name.</p></li>
+<li><p>Invalid epoch callbacks and missing data or unsuitable target perplexities in <code><a href="../reference/smallvis_perpstep.html">smallvis_perpstep()</a></code> now give specific errors.</p></li>
+<li><p>Built-in optimizer names are case-insensitive, including the ibUMAP updates and the learning rate settings for delta-bar-delta.</p></li>
+<li><p>Built-in methods warn once if their constructor ignores an explicit <code>inp_kernel</code>, <code>nn</code> or <code>theta</code>. The warning covers all repeats or perplexity steps in a call.</p></li>
+<li><p>Fits reject non-finite inputs and report numerical failures before passing invalid coordinates to callbacks or comparing repeated fits.</p></li>
 <li><p>Elastic Embedding now computes attraction from squared distances even when the exponential weights underflow. Sammon gradients use the same weights as the stress, which can change fits with duplicate observations.</p></li>
 <li><p><code>smmds</code> and <code>gmmds</code> respect nondefault <code>eps</code> values. <code>ballmmds</code> uses the requested distance implementation and thread count.</p></li>
 <li><p>Methods without exaggeration support reject non-unit factors. This fixes a case where requesting late exaggeration could keep extending a fit.</p></li>

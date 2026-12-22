@@ -165,6 +165,9 @@ Otherwise input preprocessing is skipped.</p></dd>
 "Method-specific options" for greater control. A string or a list starting
 with that string uses the same constructor and shared controls. Named
 options in the list override the corresponding top-level values.
+Built-in methods warn once per call if the selected constructor does
+not accept an explicitly supplied, non-<code>NULL</code> <code>inp_kernel</code>,
+<code>nn</code> or <code>theta</code>. Invalid combinations can still be errors.
 Constructor-specific defaults apply to other method options. A custom
 constructor function receives perplexity and any explicitly supplied
 shared controls present in its formals.</p></dd>
@@ -244,7 +247,9 @@ the factor of 4 in the smallvis t-SNE gradient.</p></dd>
 
 
 <dt id="arg-opt">opt<a class="anchor" aria-label="anchor" href="#arg-opt"></a></dt>
-<dd><p>Optional optimizer specification. When omitted, delta-bar-delta
+<dd><p>Optional optimizer specification. Optimizer names are
+case-insensitive. Built-in names such as <code>"nag"</code> and <code>"dbd"</code>
+always select the smallvis implementation. When omitted, delta-bar-delta
 uses the top-level <code>eta</code>, <code>momentum</code>, <code>final_momentum</code>,
 <code>mom_switch_iter</code> and <code>min_gain</code>. When supplying <code>opt</code>,
 set optimizer parameters in the list, including for <code>"dbd"</code>.
@@ -286,9 +291,9 @@ exaggeration, rather than 200 (which is unlikely to be what you wanted).</p></dd
 
 
 <dt id="arg-iter-cost">iter0_cost<a class="anchor" aria-label="anchor" href="#arg-iter-cost"></a></dt>
-<dd><p>If <code>TRUE</code>, calculate the cost for the initial
-configuration. This while be logged to the console if <code>verbose = TRUE</code>
-or returned in the <code>itercosts</code> vector if <code>ret_extra = TRUE</code>.</p></dd>
+<dd><p>If <code>TRUE</code> and the method has an objective, calculate
+the initial cost when logging progress (<code>verbose = TRUE</code>) or
+returning extra results (<code>ret_extra</code>).</p></dd>
 
 
 <dt id="arg-ee-mon-epoch">ee_mon_epoch<a class="anchor" aria-label="anchor" href="#arg-ee-mon-epoch"></a></dt>
@@ -937,14 +942,14 @@ good default place to start.</p>
 
 <p>During the optimization, the vizier package
 (<a href="https://www.github.com/jlmelville/vizier" class="external-link">https://www.github.com/jlmelville/vizier</a>) is used for visualization.
-To use a custom callback, provide to the <code>epoch_callback</code> parameter a
-function with the following signature:</p>
-<p><code>function(Y, iter, cost = NULL)</code></p>
-<p>where <code>Y</code> is the matrix of coordinates, <code>iter</code> is the current
-iteration and <code>cost</code> is the current error value, which will be
-<code>NULL</code> the first time this function is called (at iteration 0).
-The function should have no return value, and presumably will call a plot
-function. See the "Examples" section for the use of a custom callback.
+A custom <code>epoch_callback</code> takes one to five arguments. It receives,
+in order, the coordinates <code>Y</code>, iteration number, cost, method object
+and optimizer. Only the first argument is required. A trailing <code>...</code>
+counts as one argument, so <code>function(Y, ...)</code> receives the coordinates
+and iteration number. The return value is ignored.</p>
+<p>At iteration zero the cost is <code>NA</code> unless <code>iter0_cost</code> is enabled
+and the initial cost is computed. Methods without an objective report
+<code>NA</code> throughout.
 Explicitly set <code>epoch_callback</code> to <code>NULL</code> or <code>FALSE</code> to turn
 this off.</p>
     </div>

@@ -125,10 +125,13 @@ smallvis(
   A neighbor embedding method. See "Details" and "Method-specific
   options" for greater control. A string or a list starting with that
   string uses the same constructor and shared controls. Named options in
-  the list override the corresponding top-level values.
-  Constructor-specific defaults apply to other method options. A custom
-  constructor function receives perplexity and any explicitly supplied
-  shared controls present in its formals.
+  the list override the corresponding top-level values. Built-in methods
+  warn once per call if the selected constructor does not accept an
+  explicitly supplied, non-`NULL` `inp_kernel`, `nn` or `theta`. Invalid
+  combinations can still be errors. Constructor-specific defaults apply
+  to other method options. A custom constructor function receives
+  perplexity and any explicitly supplied shared controls present in its
+  formals.
 
 - epoch_callback:
 
@@ -202,7 +205,9 @@ smallvis(
 
 - opt:
 
-  Optional optimizer specification. When omitted, delta-bar-delta uses
+  Optional optimizer specification. Optimizer names are
+  case-insensitive. Built-in names such as `"nag"` and `"dbd"` always
+  select the smallvis implementation. When omitted, delta-bar-delta uses
   the top-level `eta`, `momentum`, `final_momentum`, `mom_switch_iter`
   and `min_gain`. When supplying `opt`, set optimizer parameters in the
   list, including for `"dbd"`. Omitted list entries use that optimizer's
@@ -243,9 +248,9 @@ smallvis(
 
 - iter0_cost:
 
-  If `TRUE`, calculate the cost for the initial configuration. This
-  while be logged to the console if `verbose = TRUE` or returned in the
-  `itercosts` vector if `ret_extra = TRUE`.
+  If `TRUE` and the method has an objective, calculate the initial cost
+  when logging progress (`verbose = TRUE`) or returning extra results
+  (`ret_extra`).
 
 - ee_mon_epoch:
 
@@ -1012,17 +1017,16 @@ circumstances. `Y_init= "spca"` is a good default place to start.
 
 During the optimization, the vizier package
 (<https://www.github.com/jlmelville/vizier>) is used for visualization.
-To use a custom callback, provide to the `epoch_callback` parameter a
-function with the following signature:
+A custom `epoch_callback` takes one to five arguments. It receives, in
+order, the coordinates `Y`, iteration number, cost, method object and
+optimizer. Only the first argument is required. A trailing `...` counts
+as one argument, so `function(Y, ...)` receives the coordinates and
+iteration number. The return value is ignored.
 
-`function(Y, iter, cost = NULL)`
-
-where `Y` is the matrix of coordinates, `iter` is the current iteration
-and `cost` is the current error value, which will be `NULL` the first
-time this function is called (at iteration 0). The function should have
-no return value, and presumably will call a plot function. See the
-"Examples" section for the use of a custom callback. Explicitly set
-`epoch_callback` to `NULL` or `FALSE` to turn this off.
+At iteration zero the cost is `NA` unless `iter0_cost` is enabled and
+the initial cost is computed. Methods without an objective report `NA`
+throughout. Explicitly set `epoch_callback` to `NULL` or `FALSE` to turn
+this off.
 
 ## Intrinsic dimensionality perplexity
 
