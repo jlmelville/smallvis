@@ -1,5 +1,8 @@
 # smallvis 0.0.2.9001
 
+* Built-in optimizer names are case-insensitive, including the ibUMAP
+  updates and the learning rate settings for delta-bar-delta.
+
 * Built-in methods warn once if their constructor ignores an explicit
   `inp_kernel`, `nn` or `theta`. The warning covers all repeats or perplexity
   steps in a call.

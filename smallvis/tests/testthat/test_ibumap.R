@@ -315,6 +315,25 @@ test_that("ibUMAP worker counts preserve zufft fits and the event calendar", {
   expect_error(ib_graph_fit(f$graph, Y, n_threads = 1.5), "n_threads")
 })
 
+test_that("ibUMAP recognizes both built-in updates regardless of case", {
+  run <- function(name) {
+    smallvis(
+      iris10,
+      method = list("ibumap", repulsion = "exact"),
+      Y_init = iris10_Y,
+      perplexity = 4,
+      max_iter = 5,
+      opt = list(name, eta = 0.1),
+      epoch_callback = FALSE,
+      verbose = FALSE
+    )
+  }
+  for (name in c("NAG", "SteepD")) {
+    expect_identical(run(name), run(tolower(name)))
+  }
+  expect_error(run("Adam"), "ibUMAP uses steepd or nag")
+})
+
 test_that("ibUMAP builds reusable fuzzy graphs through smallvis", {
   X <- as.matrix(iris[1:30, 1:4])
   Y <- X[, 1:2]

@@ -248,6 +248,42 @@ test_that("openTSNE follows the active exaggeration while preserving momentum", 
   expect_error(get_fit(list("nag", eta = function(i) NA_real_)), "eta schedule")
 })
 
+test_that("optimizer case preserves the solver, rate schedule and phase changes", {
+  run <- function(opt, ...) {
+    smallvis(
+      iris10,
+      Y_init = iris10_Y,
+      perplexity = 4,
+      max_iter = 5,
+      opt = opt,
+      min_cost = -Inf,
+      tol = 0,
+      ret_extra = TRUE,
+      epoch_callback = FALSE,
+      verbose = FALSE,
+      ...
+    )
+  }
+  rate <- function(i) 0.1 / i
+  expect_identical(
+    run(list("Adam", eta = rate))$Y,
+    run(list("adam", eta = rate))$Y
+  )
+  for (method in c("DBD", "nDbD")) {
+    for (eta in c("optsne", "openTSNE")) {
+      fit <- function(name) {
+        run(list(name, eta = eta), exaggeration_factor = 4, stop_lying_iter = 2)
+      }
+      expect_identical(fit(method)$Y, fit(tolower(method))$Y)
+    }
+  }
+  expect_error(run(list("AdaDelta", eta = "openTSNE")), "no eta")
+  mize_fit <- run("L-BFGS")
+  expect_identical(mize_fit$Y, run("l-bfgs")$Y)
+  expect_gt(mize_fit$opt$counts$fn, 0)
+  expect_identical(mize_fit$opt[[1]], "L-BFGS")
+})
+
 test_that("top-level DBD settings apply only when opt is omitted", {
   base <- list(
     X = iris10,

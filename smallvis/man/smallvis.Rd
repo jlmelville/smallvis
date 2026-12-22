@@ -163,7 +163,9 @@ the factor of 4 in the smallvis t-SNE gradient.}
 
 \item{min_gain}{Minimum gradient descent step size.}
 
-\item{opt}{Optional optimizer specification. When omitted, delta-bar-delta
+\item{opt}{Optional optimizer specification. Optimizer names are
+case-insensitive. Built-in names such as \code{"nag"} and \code{"dbd"}
+always select the smallvis implementation. When omitted, delta-bar-delta
 uses the top-level \code{eta}, \code{momentum}, \code{final_momentum},
 \code{mom_switch_iter} and \code{min_gain}. When supplying \code{opt},
 set optimizer parameters in the list, including for \code{"dbd"}.

@@ -751,7 +751,9 @@
 #'   current exaggeration factor (1 outside exaggeration). The 4 accounts for
 #'   the factor of 4 in the smallvis t-SNE gradient.
 #' @param min_gain Minimum gradient descent step size.
-#' @param opt Optional optimizer specification. When omitted, delta-bar-delta
+#' @param opt Optional optimizer specification. Optimizer names are
+#'   case-insensitive. Built-in names such as \code{"nag"} and \code{"dbd"}
+#'   always select the smallvis implementation. When omitted, delta-bar-delta
 #'   uses the top-level \code{eta}, \code{momentum}, \code{final_momentum},
 #'   \code{mom_switch_iter} and \code{min_gain}. When supplying \code{opt},
 #'   set optimizer parameters in the list, including for \code{"dbd"}.
@@ -1367,8 +1369,11 @@ smallvis_run <- function(
     if (is.null(opt$eta)) {
       opt$eta <- 1
     }
+  }
+  opt_key <- optimizer_key(opt)
+  if (is_ibumap) {
     if (
-      !opt[[1L]] %in% c("steepd", "nag") ||
+      !opt_key %in% c("steepd", "nag") ||
         !is.numeric(opt$eta) ||
         length(opt$eta) != 1L ||
         !is.finite(opt$eta) ||
@@ -1469,13 +1474,11 @@ smallvis_run <- function(
   } else {
     as.list(opt)
   }
-  if (
-    opt_list[[1]] %in% c("dbd", "ndbd") && identical(opt_list$eta, "optsne")
-  ) {
+  if (opt_key %in% c("dbd", "ndbd") && identical(opt_list$eta, "optsne")) {
     opt_list$eta <- n / exaggeration_factor
     tsmessage("Using opt-SNE learning rate = ", formatC(opt_list$eta))
   }
-  opt <- opt_create(opt_list, verbose = verbose)
+  opt <- opt_create(opt_list, verbose = verbose, key = opt_key)
   has_objective <- !is.null(cost_fn$pfn)
   exaggerating <- exaggeration_factor != 1 || late_exaggeration_factor != 1
   if (exaggerating && !has_objective) {

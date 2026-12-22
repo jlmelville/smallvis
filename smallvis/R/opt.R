@@ -2,8 +2,22 @@
 
 # Generic Functions -------------------------------------------------------
 
+optimizer_key <- function(opt) {
+  if (
+    !length(opt) ||
+      !is.character(opt[[1L]]) ||
+      length(opt[[1L]]) != 1L ||
+      is.na(opt[[1L]]) ||
+      !nzchar(opt[[1L]])
+  ) {
+    stop("opt must start with an optimizer name", call. = FALSE)
+  }
+  tolower(opt[[1L]])
+}
+
 # Creates the optimizer: mize or internal
-opt_create <- function(optlist, verbose = FALSE) {
+opt_create <- function(optlist, verbose = FALSE, key = optimizer_key(optlist)) {
+  force(key)
   name <- optlist[[1]]
   optlist[[1]] <- NULL
   scale_grad <- optlist$scale_grad
@@ -25,29 +39,28 @@ opt_create <- function(optlist, verbose = FALSE) {
   }
   phase_rate <- identical(optlist$eta, "openTSNE")
 
-  if (
-    tolower(name) %in%
-      c(
-        "adagrad",
-        "adadelta",
-        "rmsprop",
-        "dbd",
-        "ndbd",
-        "adam",
-        "adamax",
-        "nadam",
-        "amsgrad",
-        "steepd",
-        "mom",
-        "nag",
-        "gmom"
-      )
-  ) {
-    if (phase_rate && name == "adadelta") {
+  constructor <- switch(
+    key,
+    adagrad = adagrad,
+    adadelta = adadelta,
+    rmsprop = rmsprop,
+    dbd = dbd,
+    ndbd = ndbd,
+    adam = adam,
+    adamax = adamax,
+    nadam = nadam,
+    amsgrad = amsgrad,
+    steepd = steepd,
+    mom = mom,
+    nag = nag,
+    gmom = gmom
+  )
+  if (!is.null(constructor)) {
+    if (phase_rate && key == "adadelta") {
       stop("Adadelta has no eta parameter for the openTSNE learning rate")
     }
     optlist$verbose <- verbose
-    opt <- do.call(get(name), optlist)
+    opt <- do.call(constructor, optlist)
     if (is.function(opt$eta)) {
       opt$eta_schedule <- opt$eta
     }
@@ -61,7 +74,7 @@ opt_create <- function(optlist, verbose = FALSE) {
         "gradient-only optimizer"
       )
     }
-    if (tolower(name) == "specd") {
+    if (key == "specd") {
       optlist$method <- "PHESS"
     } else {
       optlist$method <- name
@@ -73,12 +86,12 @@ opt_create <- function(optlist, verbose = FALSE) {
     opt$name <- name
     opt$smallvis_step <- opt_step_mize
     opt$smallvis_uses_function <- TRUE
-    if (tolower(name) %in% c("specd")) {
+    if (key == "specd") {
       opt$requires_B <- TRUE
     }
     # Use the diagonal of the Spectral Direction Hessian approximation
     # to initialize the quasi-Newton methods
-    if (nnat(approx_hess) && tolower(name) %in% c("bfgs", "l-bfgs", "sr1")) {
+    if (nnat(approx_hess) && key %in% c("bfgs", "l-bfgs", "sr1")) {
       opt$requires_H <- TRUE
     }
   }
