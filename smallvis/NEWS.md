@@ -1,5 +1,9 @@
 # smallvis 0.0.2.9001
 
+* Barnes-Hut fits now use a flat quadtree that stores only occupied cells.
+  Independent gradient rows run in spatial order. Normalized gradients
+  and scores retain their original summation order.
+
 * With `opt` omitted, t-SNE now defaults to `eta = "openTSNE"` for all
   repulsion methods. The rate is `N / 4` divided by the current exaggeration
   factor. Set `eta = 500` for the previous rate. Other embedding methods

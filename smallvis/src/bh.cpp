@@ -1,5 +1,6 @@
 #include "bh.h"
 #include "fft-bernoulli.h"
+#include "threads.h"
 #include <Rcpp.h>
 #include <type_traits>
 
@@ -140,37 +141,6 @@ void scale_repulsion(std::vector<double> &force, double scale,
   }
 }
 
-template <typename Accumulate>
-void visit_bh(const smallvis::QuadTree::Node &node, double x, double y,
-              double theta2, bool contains_query, Accumulate &accumulate) {
-  if (node.num_points == 0) {
-    return;
-  }
-  if (node.terminal_points) {
-    for (const auto &point : *node.terminal_points) {
-      const bool is_query = contains_query && point.x == x && point.y == y;
-      const double dx = point.x - x;
-      const double dy = point.y - y;
-      accumulate(point.count - (is_query ? 1 : 0), dx, dy, dx * dx + dy * dy);
-    }
-    return;
-  }
-
-  const double dx = node.center_of_mass_x - x;
-  const double dy = node.center_of_mass_y - y;
-  const double d2 = dx * dx + dy * dy;
-  if (node.is_summary(d2, theta2, contains_query)) {
-    accumulate(node.num_points - (contains_query ? 1 : 0), dx, dy, d2);
-    return;
-  }
-
-  const auto query_quadrant = node.find_quadrant(x, y);
-  for (std::size_t qid = 0; qid < 4; ++qid) {
-    visit_bh(*node.children[qid], x, y, theta2,
-             contains_query && qid == query_quadrant, accumulate);
-  }
-}
-
 template <typename Kernel>
 bool rescale_weights(Kernel &, const smallvis::QuadTree &,
                      const std::vector<double> &, double, double) {
@@ -192,8 +162,8 @@ bool rescale_weights(GaussianKernel &kernel, const smallvis::QuadTree &tree,
       min_d2 = std::min(min_d2, d2);
     }
   };
-  for (std::size_t i = 0; i < Y.size(); i += 2) {
-    visit_bh(*tree.root, Y[i], Y[i + 1], theta * theta, true, accumulate);
+  for (std::size_t i = 0; i < Y.size() / 2; ++i) {
+    tree.visit(Y, i, theta * theta, accumulate);
   }
   if (!std::isfinite(min_d2)) {
     throw std::domain_error("Barnes-Hut SSNE requires a finite pair distance");
@@ -215,7 +185,10 @@ double bh_repulsion(const smallvis::QuadTree &tree,
       n, n_threads,
       [&](std::size_t start, std::size_t end, std::size_t thread_id) {
         double sum = 0.0;
-        for (std::size_t i = start; i < end; ++i) {
+        // Only independent rows may change order. For normalized kernels
+        // every interaction contributes to the worker's running sum.
+        for (std::size_t j = start; j < end; ++j) {
+          const auto i = Normalize ? j : tree.spatial_row(j);
           double &gx = gradient[2 * i];
           double &gy = gradient[2 * i + 1];
           auto accumulate = [&](std::size_t count, double dx, double dy,
@@ -229,8 +202,7 @@ double bh_repulsion(const smallvis::QuadTree &tree,
             gx += force * dx;
             gy += force * dy;
           };
-          visit_bh(*tree.root, Y[2 * i], Y[2 * i + 1], theta2, true,
-                   accumulate);
+          tree.visit(Y, i, theta2, accumulate);
         }
         if (Normalize) {
           sums[thread_id] = sum;
@@ -320,8 +292,7 @@ double bh_score_mass(const smallvis::QuadTree &tree,
           auto accumulate = [&](std::size_t count, double, double, double d2) {
             sum += kernel.score_mass(count, d2);
           };
-          visit_bh(*tree.root, Y[2 * i], Y[2 * i + 1], theta2, true,
-                   accumulate);
+          tree.visit(Y, i, theta2, accumulate);
         }
         sums[thread_id] = sum;
       });
@@ -555,8 +526,7 @@ double bh_kl_tree_rows(const smallvis::QuadTree &tree,
                                  }
                                }
                              };
-                             visit_bh(*tree.root, Y[2 * i], Y[2 * i + 1],
-                                      theta2, true, accumulate);
+                             tree.visit(Y, i, theta2, accumulate);
                              rows[i] = row;
                            }
                          });
@@ -669,11 +639,10 @@ SEXP bh_mixed_kl(const IntegerVector &indices, const IntegerVector &indptr,
     stop("Barnes-Hut KL requires a finite positive normalizer");
   }
 
-  const double center[2] = {tree.root->center_of_mass_x,
-                            tree.root->center_of_mass_y};
+  const auto center = tree.center_of_mass();
   return mixed_kl_from_sums<Gradient>(indices, indptr, log_ratio, p_excess, Y,
-                                      center, rows, Z, n_threads, eps, lambda,
-                                      p_mass, plogp, kernel);
+                                      center.data(), rows, Z, n_threads, eps,
+                                      lambda, p_mass, plogp, kernel);
 }
 
 template <typename Evaluate>
