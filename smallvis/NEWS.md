@@ -68,6 +68,10 @@
 * FFT t-EE skips an unnecessary convolution when computing gradients.
   It still evaluates the full repulsive mass when reporting the cost.
 
+* Hybrid t-SNE uses less memory to build Gaussian affinities from supplied
+  `neighbors` with integer indices and double distances. It keeps the usual
+  sparse probability matrix and calibration diagnostics.
+
 * Hybrid t-SNE accepts `repulsion_reuse = TRUE` in the method list. After
   20 updates it refreshes full repulsion every second update during early
   exaggeration and every third update otherwise. Neighbor forces and scores

@@ -698,9 +698,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// saved_width_cpp
+int saved_width_cpp(const IntegerMatrix& indices, const NumericMatrix& distances);
+RcppExport SEXP _smallvis_saved_width_cpp(SEXP indicesSEXP, SEXP distancesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type indices(indicesSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type distances(distancesSEXP);
+    rcpp_result_gen = Rcpp::wrap(saved_width_cpp(indices, distances));
+    return rcpp_result_gen;
+END_RCPP
+}
 // find_beta_knn_cpp
-List find_beta_knn_cpp(const NumericMatrix& knn_distances, const IntegerMatrix& knn_indices, double perplexity, double tol, int max_tries, bool ret_sparse, std::size_t n_threads, bool shift_rows, bool newton);
-RcppExport SEXP _smallvis_find_beta_knn_cpp(SEXP knn_distancesSEXP, SEXP knn_indicesSEXP, SEXP perplexitySEXP, SEXP tolSEXP, SEXP max_triesSEXP, SEXP ret_sparseSEXP, SEXP n_threadsSEXP, SEXP shift_rowsSEXP, SEXP newtonSEXP) {
+List find_beta_knn_cpp(const NumericMatrix& knn_distances, const IntegerMatrix& knn_indices, double perplexity, double tol, int max_tries, bool ret_sparse, std::size_t n_threads, bool shift_rows, bool newton, int compact_k);
+RcppExport SEXP _smallvis_find_beta_knn_cpp(SEXP knn_distancesSEXP, SEXP knn_indicesSEXP, SEXP perplexitySEXP, SEXP tolSEXP, SEXP max_triesSEXP, SEXP ret_sparseSEXP, SEXP n_threadsSEXP, SEXP shift_rowsSEXP, SEXP newtonSEXP, SEXP compact_kSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -713,7 +724,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::size_t >::type n_threads(n_threadsSEXP);
     Rcpp::traits::input_parameter< bool >::type shift_rows(shift_rowsSEXP);
     Rcpp::traits::input_parameter< bool >::type newton(newtonSEXP);
-    rcpp_result_gen = Rcpp::wrap(find_beta_knn_cpp(knn_distances, knn_indices, perplexity, tol, max_tries, ret_sparse, n_threads, shift_rows, newton));
+    Rcpp::traits::input_parameter< int >::type compact_k(compact_kSEXP);
+    rcpp_result_gen = Rcpp::wrap(find_beta_knn_cpp(knn_distances, knn_indices, perplexity, tol, max_tries, ret_sparse, n_threads, shift_rows, newton, compact_k));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -793,7 +805,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_smallvis_mutual_workspace_cpp", (DL_FUNC) &_smallvis_mutual_workspace_cpp, 3},
     {"_smallvis_mutual_cauchy_cpp", (DL_FUNC) &_smallvis_mutual_cauchy_cpp, 5},
     {"_smallvis_mutual_umap_field_cpp", (DL_FUNC) &_smallvis_mutual_umap_field_cpp, 9},
-    {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 9},
+    {"_smallvis_saved_width_cpp", (DL_FUNC) &_smallvis_saved_width_cpp, 2},
+    {"_smallvis_find_beta_knn_cpp", (DL_FUNC) &_smallvis_find_beta_knn_cpp, 10},
     {"_smallvis_find_beta_cpp", (DL_FUNC) &_smallvis_find_beta_cpp, 8},
     {"_smallvis_skd_rows_cpp", (DL_FUNC) &_smallvis_skd_rows_cpp, 5},
     {NULL, NULL, 0}

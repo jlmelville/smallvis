@@ -3,6 +3,8 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <Rcpp.h>
@@ -126,14 +128,16 @@ fallback_rows(const std::vector<unsigned char> &used_fallback) {
   return rows;
 }
 
-void find_beta_knn(std::vector<double> &knn_distances, std::size_t k,
-                   double perplexity, double logU, double tol, int max_tries,
-                   std::vector<double> &W, std::vector<double> &beta,
-                   double *row_scale, std::vector<unsigned char> &used_fallback,
-                   std::size_t start_row, std::size_t end_row, bool newton) {
-  for (std::size_t i = start_row; i < end_row; ++i) {
-    const std::size_t idx = i * k;
-    auto *distances = knn_distances.data() + idx;
+// Both kNN layouts calibrate in distance order with identical settings.
+struct KnnCalibration {
+  double perplexity;
+  double logU;
+  double tol;
+  int max_tries;
+  bool newton;
+
+  bool calibrate(double *distances, std::size_t k, double &beta,
+                 double *row_scale, double *weights) const {
     double sum_d2i = 0.0;
     double nearest = std::numeric_limits<double>::infinity();
     for (std::size_t j = 0; j < k; ++j) {
@@ -142,15 +146,16 @@ void find_beta_knn(std::vector<double> &knn_distances, std::size_t k,
       nearest = std::min(nearest, distances[j]);
     }
 
-    beta[i] = sum_d2i == 0.0 ? 0.0 : (0.5 * perplexity * k) / sum_d2i;
-    if (!calibrate_row(distances, k, k, nearest, logU, tol, max_tries, beta[i],
-                       row_scale == nullptr ? nullptr : row_scale + i,
-                       W.data() + idx, newton)) {
-      used_fallback[i] = 1;
-      std::fill_n(W.data() + idx, k, 1.0 / k);
+    const auto width = static_cast<double>(k);
+    beta = sum_d2i == 0.0 ? 0.0 : (0.5 * perplexity * width) / sum_d2i;
+    if (calibrate_row(distances, k, k, nearest, logU, tol, max_tries, beta,
+                      row_scale, weights, newton)) {
+      return true;
     }
+    std::fill_n(weights, k, 1.0 / width);
+    return false;
   }
-}
+};
 
 void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
                double perplexity, double logU, double tol, int max_tries,
@@ -219,21 +224,136 @@ void find_beta(const std::vector<double> &data, std::size_t n, std::size_t d,
   }
 }
 
+// A single marker per target avoids whole-matrix temporary logical vectors.
+// Check the unused tail too. Return -1 for the R diagnostic path.
+// [[Rcpp::export(rng = false)]]
+int saved_width_cpp(const IntegerMatrix &indices,
+                    const NumericMatrix &distances) {
+  const int n = indices.nrow(), width = indices.ncol();
+  if (distances.nrow() != n || distances.ncol() != width) {
+    stop("Incompatible neighbor matrices");
+  }
+  const auto *idx = indices.begin();
+  const auto *dist = distances.begin();
+  std::vector<int> seen(n, -1);
+  int available = width;
+  for (int i = 0; i < n; ++i) {
+    double previous = 0;
+    int count = 0;
+    for (int j = 0; j < width; ++j) {
+      const auto slot = i + static_cast<std::size_t>(n) * j;
+      const int target = idx[slot];
+      const double d = dist[slot];
+      if (target < 1 || target > n || !std::isfinite(d) || d < 0 ||
+          seen[target - 1] == i) {
+        return -1;
+      }
+      seen[target - 1] = i;
+      if (target != i + 1) {
+        if (d < previous) {
+          return -1;
+        }
+        previous = d;
+        ++count;
+      }
+    }
+    available = std::min(available, count);
+  }
+  return available;
+}
+
+// Supplied, validated neighbors for symmetric, normalized sparse t-SNE.
+List conditional_columns(const IntegerMatrix &indices,
+                         const NumericMatrix &distances, int k,
+                         const KnnCalibration &calibration,
+                         std::size_t n_threads) {
+  const int n = indices.nrow(), width = indices.ncol();
+  if (n < 2 || n == std::numeric_limits<int>::max() || k < 1 || k > width ||
+      k >= n || n > std::numeric_limits<int>::max() / k) {
+    stop("Invalid or oversized neighbor matrices");
+  }
+  const auto *idx = indices.begin();
+  const auto *dist = distances.begin();
+  const auto nnz = static_cast<R_xlen_t>(n) * k;
+  IntegerVector ids_out(no_init(nnz)), p(no_init(n + 1));
+  NumericVector values(no_init(nnz));
+  auto *targets = ids_out.begin();
+  auto *weights = values.begin();
+  for (int i = 0; i <= n; ++i) {
+    p[i] = i * k;
+  }
+  std::vector<unsigned char> fallback(n);
+  auto calibrate = [&](std::size_t start, std::size_t end, std::size_t) {
+    std::vector<double> d(k), w(k);
+    std::vector<std::pair<int, int>> ids(k);
+    for (auto i = start; i < end; ++i) {
+      int used = 0;
+      for (int j = 0; j < width && used < k; ++j) {
+        const auto slot = i + static_cast<std::size_t>(n) * j;
+        if (idx[slot] < 1 || idx[slot] > n) {
+          throw std::invalid_argument("Invalid neighbor");
+        }
+        const int to = idx[slot] - 1;
+        if (to != static_cast<int>(i)) {
+          d[used] = dist[slot];
+          ids[used] = {to, used};
+          ++used;
+        }
+      }
+      if (used != k) {
+        throw std::invalid_argument("Too few neighbors");
+      }
+      double beta, scale;
+      fallback[i] = !calibration.calibrate(d.data(), k, beta, &scale, w.data());
+      // Calibration follows distance order. Matrix row sums follow target ID.
+      std::sort(ids.begin(), ids.end());
+      double sum = 0;
+      for (const auto &id : ids) {
+        sum += w[id.second];
+      }
+      auto pos = i * k;
+      for (const auto &id : ids) {
+        targets[pos] = id.first;
+        // symmpart halves each input. Undo its scaling in advance
+        // so subnormal probabilities are added before halving.
+        weights[pos++] = 2.0 * (w[id.second] / sum);
+      }
+    }
+  };
+  smallvis::parallel_for(n, n_threads, calibrate);
+  checkUserInterrupt();
+  const auto rows = fallback_rows(fallback);
+  return List::create(_["i"] = ids_out, _["p"] = p, _["x"] = values,
+                      _["bad_perp"] = static_cast<int>(rows.size()),
+                      _["fallback_rows"] = rows);
+}
+
 // [[Rcpp::export]]
 List find_beta_knn_cpp(const NumericMatrix &knn_distances,
                        const IntegerMatrix &knn_indices, double perplexity = 15,
                        double tol = 1e-5, int max_tries = 50,
                        bool ret_sparse = false, std::size_t n_threads = 1,
-                       bool shift_rows = false, bool newton = false) {
-
+                       bool shift_rows = false, bool newton = false,
+                       int compact_k = 0) {
   const std::size_t n = knn_distances.nrow();
   const std::size_t k = knn_distances.ncol();
-  validate_perplexity(perplexity, std::min(k, n > 0 ? n - 1 : 0));
+  const auto available = compact_k > 0 ? static_cast<std::size_t>(compact_k)
+                                       : std::min(k, n > 0 ? n - 1 : 0);
+  validate_perplexity(perplexity, available);
   if (knn_indices.nrow() != knn_distances.nrow() ||
       knn_indices.ncol() != knn_distances.ncol()) {
     stop("Neighbor index and distance matrices must have the same dimensions");
   }
-  const double logU = log(perplexity);
+  const KnnCalibration calibration{perplexity, std::log(perplexity), tol,
+                                   max_tries, newton};
+  // Compact input can still contain self and extra neighbors.
+  if (compact_k != 0) {
+    if (!ret_sparse || !shift_rows || compact_k < 1) {
+      stop("Compact columns require shifted sparse calibration");
+    }
+    return conditional_columns(knn_indices, knn_distances, compact_k,
+                               calibration, n_threads);
+  }
 
   // Flatten the knn_distances matrix into a vector
   std::vector<double> knn_distances_vec(n * k);
@@ -250,8 +370,11 @@ List find_beta_knn_cpp(const NumericMatrix &knn_distances,
   // Each worker owns a disjoint range of row flags.
   std::vector<unsigned char> used_fallback(n, 0);
   auto worker = [&](std::size_t start, std::size_t end, std::size_t) {
-    find_beta_knn(knn_distances_vec, k, perplexity, logU, tol, max_tries, W,
-                  beta, scale, used_fallback, start, end, newton);
+    for (auto i = start; i < end; ++i) {
+      used_fallback[i] = !calibration.calibrate(
+          knn_distances_vec.data() + i * k, k, beta[i],
+          scale == nullptr ? nullptr : scale + i, W.data() + i * k);
+    }
   };
   smallvis::parallel_for(n, n_threads, worker);
   const auto rows = fallback_rows(used_fallback);

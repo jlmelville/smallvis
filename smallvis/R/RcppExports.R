@@ -169,8 +169,12 @@ mutual_umap_field_cpp <- function(Y, theta, n_threads, a, b, stabilization, eps,
     .Call(`_smallvis_mutual_umap_field_cpp`, Y, theta, n_threads, a, b, stabilization, eps, gradient, workspace)
 }
 
-find_beta_knn_cpp <- function(knn_distances, knn_indices, perplexity = 15, tol = 1e-5, max_tries = 50L, ret_sparse = FALSE, n_threads = 1L, shift_rows = FALSE, newton = FALSE) {
-    .Call(`_smallvis_find_beta_knn_cpp`, knn_distances, knn_indices, perplexity, tol, max_tries, ret_sparse, n_threads, shift_rows, newton)
+saved_width_cpp <- function(indices, distances) {
+    .Call(`_smallvis_saved_width_cpp`, indices, distances)
+}
+
+find_beta_knn_cpp <- function(knn_distances, knn_indices, perplexity = 15, tol = 1e-5, max_tries = 50L, ret_sparse = FALSE, n_threads = 1L, shift_rows = FALSE, newton = FALSE, compact_k = 0L) {
+    .Call(`_smallvis_find_beta_knn_cpp`, knn_distances, knn_indices, perplexity, tol, max_tries, ret_sparse, n_threads, shift_rows, newton, compact_k)
 }
 
 find_beta_cpp <- function(X, perplexity = 15, tol = 1e-5, max_tries = 50L, n_threads = 1L, shift_rows = FALSE, newton = FALSE, return_dint = FALSE) {

@@ -46,7 +46,13 @@ sne_init <- function(
       n = if (methods::is(X, "dist")) attr(X, "Size") else nrow(X),
       kernel = kernel,
       perplexity = perplexity,
-      step_perplexities = cost[["neighbor_perplexities"]]
+      step_perplexities = cost[["neighbor_perplexities"]],
+      compact = sparse &&
+        identical(cost[["repulsion"]], "hybrid") &&
+        kernel == "nngaussian" &&
+        isTRUE(row_normalize) &&
+        isTRUE(normalize) &&
+        identical(symmetrize, "symmetric")
     )
     cost$neighbors <- NULL
     cost$neighbor_perplexities <- NULL
@@ -173,13 +179,19 @@ sne_init <- function(
           verbose = verbose
         )
       }
-      knn_dist <- matrix(0, n, k)
-      knn_idx <- matrix(0L, n, k)
-      for (i in seq_len(n)) {
-        # Tied distances can place self anywhere in the neighbor row.
-        keep <- utils::head(which(knn$idx[i, ] != i), k)
-        knn_dist[i, ] <- knn$dist[i, keep]
-        knn_idx[i, ] <- knn$idx[i, keep]
+      compact <- isTRUE(neighbors[["compact"]])
+      if (compact) {
+        knn_dist <- knn$dist
+        knn_idx <- knn$idx
+      } else {
+        knn_dist <- matrix(0, n, k)
+        knn_idx <- matrix(0L, n, k)
+        for (i in seq_len(n)) {
+          # Tied distances can place self anywhere in the neighbor row.
+          keep <- utils::head(which(knn$idx[i, ] != i), k)
+          knn_dist[i, ] <- knn$dist[i, keep]
+          knn_idx[i, ] <- knn$idx[i, keep]
+        }
       }
 
       tsmessage(
@@ -196,9 +208,30 @@ sne_init <- function(
         n_threads = n_threads,
         ret_sparse = sparse,
         newton = newton,
-        shift_rows = shift_rows
+        shift_rows = shift_rows,
+        compact_k = if (compact) k else 0L
       )
       warn_calibration_failures(x2ares$bad_perp, verbose)
+      if (compact) {
+        if (return_fallback_rows) {
+          cost$perplexity_fallback_rows <- x2ares$fallback_rows
+        }
+        P <- methods::new(
+          "dgCMatrix",
+          Dim = rep.int(nrow(knn_idx), 2L),
+          p = x2ares$p,
+          i = x2ares$i,
+          x = x2ares$x
+        )
+        x2ares <- NULL
+        # Each column is one source. Symmetrizing the transpose gives the
+        # same joint matrix. Undo the native factor of two before expanding.
+        P <- Matrix::symmpart(P)
+        P@x <- 0.5 * P@x
+        P <- methods::as(P, "generalMatrix")
+        cost$P <- P / sum(P)
+        return(cost)
+      }
       P <- x2ares$P
       x2ares$W <- P
       if (sparse) {
@@ -613,12 +646,39 @@ knn_graph <- function(
   }
 }
 
+saved_width <- function(idx, dist, n) {
+  if (
+    !is.numeric(idx) ||
+      any(!is.finite(idx)) ||
+      any(idx < 1 | idx > n | idx != floor(idx))
+  ) {
+    stop("neighbors$idx must contain one-based integer indices into X")
+  }
+  if (!is.numeric(dist) || any(!is.finite(dist)) || any(dist < 0)) {
+    stop("neighbors$dist must contain finite nonnegative distances")
+  }
+  available <- ncol(idx)
+  for (i in seq_len(n)) {
+    ids <- idx[i, ]
+    if (anyDuplicated(ids)) {
+      stop("neighbors$idx has duplicate indices in row ", i)
+    }
+    nonself <- ids != i
+    if (is.unsorted(dist[i, nonself])) {
+      stop("neighbors$dist is not sorted by distance in row ", i)
+    }
+    available <- min(available, sum(nonself))
+  }
+  available
+}
+
 check_saved_neighbors <- function(
   neighbors,
   n,
   kernel,
   perplexity,
-  step_perplexities = numeric()
+  step_perplexities = numeric(),
+  compact = FALSE
 ) {
   if (!kernel %in% c("knn", "nngaussian", "skd")) {
     stop(
@@ -658,27 +718,17 @@ check_saved_neighbors <- function(
       "and one row per observation"
     )
   }
-  if (
-    !is.numeric(idx) ||
-      any(!is.finite(idx)) ||
-      any(idx < 1 | idx > n | idx != floor(idx))
-  ) {
-    stop("neighbors$idx must contain one-based integer indices into X")
-  }
-  if (!is.numeric(dist) || any(!is.finite(dist)) || any(dist < 0)) {
-    stop("neighbors$dist must contain finite nonnegative distances")
-  }
-  available <- ncol(idx)
-  for (i in seq_len(n)) {
-    ids <- idx[i, ]
-    if (anyDuplicated(ids)) {
-      stop("neighbors$idx has duplicate indices in row ", i)
-    }
-    nonself <- ids != i
-    if (is.unsorted(dist[i, nonself])) {
-      stop("neighbors$dist is not sorted by distance in row ", i)
-    }
-    available <- min(available, sum(nonself))
+  # Check storage before coercing indices. Classed inputs keep R subsetting.
+  compact <- compact &&
+    !is.object(neighbors) &&
+    is.integer(idx) &&
+    !is.object(idx) &&
+    is.double(dist) &&
+    !is.object(dist)
+  # Keep the original diagnostic order even for several invalid entries.
+  available <- if (compact) saved_width_cpp(idx, dist) else -1L
+  if (available < 0L) {
+    available <- saved_width(idx, dist, n)
   }
   p <- max(schedule)
   required <- switch(
@@ -702,7 +752,7 @@ check_saved_neighbors <- function(
   if (!is.integer(idx)) {
     storage.mode(idx) <- "integer"
   }
-  list(idx = idx, dist = dist)
+  list(idx = idx, dist = dist, compact = compact)
 }
 
 get_nn <- function(X, k, exact = FALSE, n_threads = 0, verbose = FALSE) {
